@@ -27,6 +27,7 @@ port/tests/**/*.json
 
 # Release packages (tools/portmaster/package.sh)
 /dist/
+/web/dist/
 
 # Runtime output
 rally.log
@@ -39,5 +40,6 @@ desktop.ini
 .DS_Store
 .vscode/
 .idea/
+/node_modules/
 __pycache__/
 *.pyc

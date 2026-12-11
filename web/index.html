@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Rally Championship Remaster — browser build</title>
+  <link rel="stylesheet" href="./styles.css">
+  <script type="module" src="./app.mjs"></script>
+</head>
+<body>
+  <main>
+    <header>
+      <p class="eyebrow">Mobil 1 Rally Championship (1999) · independent reimplementation</p>
+      <h1>Rally Championship Remaster</h1>
+      <p>Play using files from your own copy of the game. Nothing you choose is uploaded, stored on a server, or included in this site.</p>
+    </header>
+
+    <section class="panel" aria-labelledby="setup-title">
+      <h2 id="setup-title">Load your game</h2>
+      <ol>
+        <li>Extract your own game files to a folder containing <code>RAL.EXE</code> and <code>FILES/</code>; <code>VAR/</code> is optional for existing saves. Choose the extracted folder, not an ISO or ZIP.</li>
+        <li>Wait for the folder check, then select <strong>Launch game</strong>. Loading approximately 600 MiB can take time and needs free browser memory.</li>
+        <li>Click the game screen to focus keyboard controls. Arrow keys or WASD move in menus; Enter or Space selects; Esc goes back.</li>
+      </ol>
+      <div class="controls">
+        <label for="game-folder">Choose extracted game folder</label>
+        <input id="game-folder" type="file" webkitdirectory multiple aria-describedby="folder-help">
+        <p id="folder-help" class="hint">Your files stay in browser memory. Changes to saves are lost on reload; this build does not export them.</p>
+        <p id="selection" class="selection" aria-live="polite"></p>
+        <div class="buttons">
+          <button id="launch" type="button" disabled>Launch game</button>
+          <button id="reload" type="button">Reload / choose another folder</button>
+        </div>
+      </div>
+      <p id="status" role="status" aria-live="polite">Choose your extracted game folder to continue.</p>
+      <progress id="progress" hidden aria-label="Local file loading progress"></progress>
+    </section>
+
+    <section class="screen" aria-label="Game screen">
+      <canvas id="canvas" width="800" height="600" tabindex="0" aria-label="Rally Championship Remaster game screen">Your browser needs canvas and WebAssembly support to play.</canvas>
+    </section>
+
+    <details class="panel diagnostics">
+      <summary>Game output and errors</summary>
+      <pre id="output" aria-label="Game output"></pre>
+    </details>
+
+    <footer>
+      <p>To build this browser site from source, activate Emscripten and run <code>python web/build.py</code>, then <code>python web/serve.py</code>. Open <code>http://127.0.0.1:8000/</code>. The build creates <code>web/dist/</code> with <code>game/rally.js</code> and <code>game/rally.wasm</code>; it does not bundle retail data.</p>
+      <p>Original game data and trademarks belong to their respective rights holders. This project is not affiliated with or endorsed by them. This source is under <a href="./licenses/LICENSE.md">PolyForm Noncommercial 1.0.0, including the project’s required notices</a>; bundled code has <a href="./licenses/pl_mpeg.txt">pl_mpeg</a>, <a href="./licenses/miniaudio.txt">miniaudio</a>, <a href="./licenses/stb_image.txt">stb_image</a>, <a href="./licenses/SDL2.txt">SDL2</a>, and <a href="./licenses/Emscripten.txt">Emscripten</a> notices.</p>
+    </footer>
+  </main>
+</body>
+</html>
