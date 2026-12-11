@@ -329,6 +329,9 @@ static const char *VS_SRC =
 
 static const char *FS_SRC =
 "#ifdef GL_ES\n"
+"#ifdef RALLY_ES300\n"
+"out mediump vec4 rallyColor;\n"
+"#endif\n"
 "precision mediump float;\n"
 "#endif\n"
 "uniform sampler2D u_tex;\n"
@@ -385,7 +388,14 @@ static const char *FS_SRC =
 "        vec4 e = texture2D(u_tex2, v_uv2);\n"
 "        c.rgb += e.rgb * v_ecol.rgb * (e.a * v_ecol.a);\n"
 "    }\n"
+"#ifdef RALLY_ES300\n"
+"    rallyColor = c;\n"
+"#ifdef RALLY_LATE_DEPTH\n"
+"    gl_FragDepth = gl_FragCoord.z;\n"
+"#endif\n"
+"#else\n"
 "    gl_FragColor = c;\n"
+"#endif\n"
 "}\n";
 
 /* the letterbox's scaling draw - the off-screen frame as one textured
@@ -568,12 +578,12 @@ static int load_gl(void)
     return missing == 0;
 }
 
-static plgl_uint compile(plgl_enum kind, const char *src, const char *what)
+static plgl_uint compile_parts(plgl_enum kind, const char *const *src, plgl_sizei count, const char *what)
 {
     plgl_uint s = gl.CreateShader(kind);
     plgl_int  ok = GL_FALSE;
 
-    gl.ShaderSource(s, 1, &src, NULL);
+    gl.ShaderSource(s, count, src, NULL);
     gl.CompileShader(s);
     gl.GetShaderiv(s, GL_COMPILE_STATUS, &ok);
     if (!ok) {
@@ -591,30 +601,35 @@ static plgl_uint compile(plgl_enum kind, const char *src, const char *what)
     return s;
 }
 
+static plgl_uint compile(plgl_enum kind, const char *src, const char *what)
+{
+    return compile_parts(kind, &src, 1, what);
+}
+
 /* One game program: the vertex shader and FS_SRC under `define` ("" or the
  * variant's).  Returns its name, 0 on failure, and leaves it in use
  * with its uniform locations in g_uloc[idx] and its two samplers set. */
-static plgl_uint build_one(int idx, const char *define, const char *what)
+static plgl_uint build_one(int idx, const char *define, const char *what, int late_depth)
 {
     plgl_uint vs, fs, prog;
     plgl_int  ok = GL_FALSE;
     plgl_int  loc;
-    char     *src;
     int       u;
 
-    vs = compile(GL_VERTEX_SHADER, VS_SRC, "vertex");
+    const char *vs_parts[] = {
+        late_depth ? "#version 300 es\n#define attribute in\n#define varying out\n" : "", VS_SRC
+    };
+    const char *fs_parts[] = {
+        late_depth ? "#version 300 es\n#define varying in highp\n#define texture2D texture\n#define RALLY_ES300\n" : "",
+        late_depth && idx == 0 ? "#define RALLY_LATE_DEPTH\n" : "",
+        define, FS_SRC
+    };
+
+    vs = compile_parts(GL_VERTEX_SHADER, vs_parts, 2, "vertex");
     if (!vs) {
         return 0;
     }
-    src = (char *)malloc(strlen(define) + strlen(FS_SRC) + 1);
-    if (!src) {
-        gl.DeleteShader(vs);
-        return 0;
-    }
-    strcpy(src, define);
-    strcat(src, FS_SRC);
-    fs = compile(GL_FRAGMENT_SHADER, src, what);
-    free(src);
+    fs = compile_parts(GL_FRAGMENT_SHADER, fs_parts, 4, what);
     if (!fs) {
         gl.DeleteShader(vs);
         return 0;
@@ -655,15 +670,43 @@ static plgl_uint build_one(int idx, const char *define, const char *what)
     return prog;
 }
 
+static int want_late_depth(void)
+{
+    const char *override = getenv("RALLY_GL_LATE_DEPTH");
+    const char *version = (const char *)gl.GetString(GL_VERSION);
+    const char *renderer = (const char *)gl.GetString(GL_RENDERER);
+    int es_major = 0;
+
+    if (override && strcmp(override, "0") == 0) return 0;
+    /* This Mali build can occlude later draws with discarded fragments. */
+    if (!(override && strcmp(override, "1") == 0)
+        && !(renderer && strstr(renderer, "Mali-G77") && version && strstr(version, "v1.r32p1-01eac0.")))
+        return 0;
+    if (!version || sscanf(version, "OpenGL ES %d", &es_major) != 1 || es_major < 3) {
+        plat_log("GFX: late depth needs OpenGL ES 3; keeping the standard shader\n");
+        return 0;
+    }
+    return 1;
+}
+
 static int build_program(void)
 {
-    g_progs[0] = build_one(0, "", "fragment");
+    int late_depth = want_late_depth();
+
+    g_progs[0] = build_one(0, "", "fragment", late_depth);
+    if (!g_progs[0] && late_depth) {
+        plat_log("GFX: late-depth shader unavailable; keeping the standard shader\n");
+        late_depth = 0;
+        g_progs[0] = build_one(0, "", "fragment", late_depth);
+    }
     if (!g_progs[0]) {
         return 0;
     }
     /* The variant is an optimisation: if it will not build, the game runs on
      * [0] alone, exactly as before. */
-    g_progs[1] = build_one(1, "#define NO_DISCARD\n", "fragment, no discard");
+    g_progs[1] = build_one(1, "#define NO_DISCARD\n", "fragment, no discard", late_depth);
+    if (late_depth)
+        plat_log("GFX: late depth for the alpha-test shader\n");
     g_no_fast  = getenv("RALLY_GL_NO_FAST") != NULL;
     g_cur      = 1;
     gl.UseProgram(g_progs[0]);          /* build_one left [1] in use */
