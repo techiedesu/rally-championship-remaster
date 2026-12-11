@@ -14,9 +14,13 @@ enum { INTRO_DONE, INTRO_SKIP, INTRO_QUIT };
 
 static int intro_input(void)
 {
+    plat_pad pad;
+
     plat_input_poll();
     if (plat_quit_requested()) return INTRO_QUIT;
     if (plat_input_key(40) || plat_input_key(88) || plat_input_key(44) || plat_input_key(41))
+        return INTRO_SKIP;
+    if (plat_pad_read(&pad) && (pad.buttons & (PLAT_PAD_A | PLAT_PAD_B | PLAT_PAD_START | PLAT_PAD_BACK)))
         return INTRO_SKIP;
     return INTRO_DONE;
 }
