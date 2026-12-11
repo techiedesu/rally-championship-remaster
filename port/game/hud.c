@@ -68,7 +68,7 @@ typedef struct {
     plat_tex tex;
     uint32_t alpha, rgb;
     int      w, h;                      /* the display                      */
-    int      x_offset;
+    int      x_offset, y_offset;
 } pen;
 
 /* the HUD's triangles are collected here and sent as one draw per run
@@ -124,7 +124,7 @@ static void quad(const pen *pn, const float x[4], const float y[4],
         /* THE PORT'S HALF PIXEL (hud.h): Direct3D samples a pre-transformed
          * quad at pixel corners, GL at centres. */
         q[k].sx  = (float)((double)x[k] * pn->w / 800.0) + pn->x_offset + 0.5f;
-        q[k].sy  = (float)((double)y[k] * pn->h / 600.0) + 0.5f;
+        q[k].sy  = (float)((double)y[k] * pn->h / 600.0) + pn->y_offset + 0.5f;
         q[k].sz  = 0.01f;
         q[k].rhw = 1.0f;
         q[k].diffuse  = col;
@@ -1344,7 +1344,7 @@ static void map_disc(const hud *h, const pen *pn)
         v = (-c2 * 62.0 * 0.75 + 48.0 + h->map_y) / 128.0;
         /* FUN_004CE912's scale, and THE PORT'S HALF PIXEL (quad, above) */
         q[k].sx  = (float)(x * pn->w / 800.0) + pn->x_offset + 0.5f;
-        q[k].sy  = (float)(y * pn->h / 600.0) + 0.5f;
+        q[k].sy  = (float)(y * pn->h / 600.0) + pn->y_offset + 0.5f;
         q[k].sz  = 0.01f;
         q[k].rhw = 1.0f;
         q[k].diffuse  = col;
@@ -1363,17 +1363,24 @@ static void layout0(const hud *h, const sim_race *rc, uint32_t slot, int sw,
     const hud_block *b = &h->b;
     int32_t f = b->flags, dy = b->panel ? 0 : 32, d[6], i;
     int extra = (int)(((int64_t)extra_w * 800 + sw - 1) / sw);
-    pen pn;
+    pen pn = {0}, map;
 
     pn.w = sw;
     pn.h = shh;
     pn.alpha = 0xE0;
     pn.rgb = 0xFFFFFF;
     pn.x_offset = extra_w;
+    map = pn;
+    if ((f & 0x10) && plat_touch_view(NULL, NULL, NULL)) {
+        map.w = sw * 11 / 10;
+        map.h = shh * 11 / 10;
+        map.x_offset += (sw - map.w) * 706 / 800 - shh * 3 / 10;
+        map.y_offset = (sw + extra_w >= 2 * shh ? shh * 3 / 10 : shh * 13 / 40) - map.h * 504 / 600;
+    }
     /* 0x10: the map disc (FUN_004CE0FC) from 0xC6 - */
     if ((f & 0x10) && h->have_map && h->tex_map) {
-        pn.tex = h->tex_map;
-        map_disc(h, &pn);
+        map.tex = h->tex_map;
+        map_disc(h, &map);
     }
     pn.x_offset = 0;
     pn.tex = h->tex_c0;
@@ -1413,7 +1420,10 @@ static void layout0(const hud *h, const sim_race *rc, uint32_t slot, int sw,
     if (f & 0x01) sprite(h, &pn, b->dial2 ? 0x60 : 0x5E, 33, 440);
     pn.tex = h->tex_c0;
     pn.x_offset = extra_w;
-    if (f & 0x10) sprite(h, &pn, 0x5F, 642, 440);
+    map.tex = pn.tex;
+    map.alpha = pn.alpha;
+    map.rgb = pn.rgb;
+    if (f & 0x10) sprite(h, &map, 0x5F, 642, 440);
     pn.x_offset = 0;
     if (f & 0x40) {
         /* FUN_004CCAAB: the marker, colour [0x008DD980] */
@@ -1530,7 +1540,7 @@ static void labels(const hud *h, pen pn, int extra_w)
 void hud_draw(hud *h, const sim_race *rc, uint32_t slot, const char *finish_prompt,
               int screen_w, int screen_h, int content_w)
 {
-    pen pn;
+    pen pn = {0};
     if (!h->have) return;
     /* 0x0044C48C: ZENABLE 0, ZWRITEENABLE 0 (ZFUNC 4).  THE REST IS THE
      * ORIGINAL'S 0x004586C9 (blended, MODULATEALPHA, no fog - hud.h); the
