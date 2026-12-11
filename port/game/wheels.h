@@ -49,7 +49,8 @@ uint32_t wheels_mask(const wheel_geom *g);
 
 /* 0x0045304F..0x0045307F: 1 when the original skips a car's draw by its
  * origin's view-space x and depth (16.16): more than 4.0 behind the eye, or
- * off to the side by more than the depth plus 8.0. */
-int wheels_view_cut(int32_t x, int32_t z);
+ * off to the side by more than the depth plus 8.0. Wider views extend the
+ * forward cone to match their projection. */
+int wheels_view_cut(int32_t x, int32_t z, float wide_slope);
 
 #endif

@@ -2006,7 +2006,7 @@ static void draw_car(int slot, const car_state *car,
                  + dz * c->view_rot.m[8] + c->view_rot.m[12];
         float cz = dx * c->view_rot.m[2] + dy * c->view_rot.m[6]
                  + dz * c->view_rot.m[10] + c->view_rot.m[14];
-        if (wheels_view_cut((int32_t)lrintf(cx), (int32_t)lrintf(cz))) return;
+        if (wheels_view_cut((int32_t)lrintf(cx), (int32_t)lrintf(cz), v->wide_slope)) return;
     }
     p.mask1 = parts->mask1 & ~wmask;
     objscene_draw_placed_parts(&objs, OBJ_CAR_TYPE(slot), rot,

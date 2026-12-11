@@ -92,12 +92,17 @@ void wheels_build(ral_mat4 m[4], const wheel_geom *g, int32_t turn_drop,
  * plus 8.0 (|x| - 0x80000 against z, JNS), and the car is not drawn at all.
  * The two flag tests are the 32-bit subtractions' SF, wrapping as the
  * hardware does. */
-int wheels_view_cut(int32_t x, int32_t z)
+int wheels_view_cut(int32_t x, int32_t z, float wide_slope)
 {
     uint32_t ax = (uint32_t)x;
 
     if ((int32_t)((uint32_t)z - 0xFFFC0000u) < 0) return 1;
     if (x < 0) ax = 0u - ax;
+    if (wide_slope > 1.0f && z >= 0) {
+        /* Bound the car by +/-4 m on both axes, as the original's 8 m does at slope 1. */
+        const float pad = 4.0f * 65536.0f;
+        return (float)ax >= ((float)z + pad) * wide_slope + pad;
+    }
     ax -= 0x80000u;
     return (int32_t)(ax - (uint32_t)z) >= 0;
 }
