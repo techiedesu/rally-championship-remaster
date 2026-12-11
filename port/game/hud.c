@@ -1122,9 +1122,15 @@ void hud_frame(hud *h, const car_state *car, sim_race *rc, uint32_t slot)
             if (p == 1) b->make_ahead = -1;
         }
     }
-    /* FUN_00458C89: pacenotes - car+0xF98 (the count) is not modelled, 0. */
     memset(b->pace, 0, sizeof(b->pace));
     b->pace_x = 0x320 / 2;
+    if (rc) {
+        const sim_pace_icons *q = &rc->pace_icons[slot];
+        unsigned j;
+        b->pace_x += q->x;
+        for (j = 0; j < q->count && j < sizeof b->pace / sizeof b->pace[0]; j++)
+            b->pace[j] = q->id[j] + 1;
+    }
     /* FUN_00458D93 */
     countdown_frame(b, car);
     /* FUN_00458EF5: every section 12 (blue); then for each section passed,

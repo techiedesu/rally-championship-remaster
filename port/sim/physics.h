@@ -1491,6 +1491,14 @@ typedef struct sim_pacenotes {
                                        * stops and counts                    */
 } sim_pacenotes;
 
+#define SIM_PACE_ICONS 7
+typedef struct {
+    uint32_t tick[SIM_PACE_ICONS];
+    uint8_t id[SIM_PACE_ICONS];
+    unsigned count;
+    int x, target_x;
+} sim_pace_icons;
+
 /* init_pacenotes_q over `r` (built from the same pols/pnts).  Returns 0 (a
  * route of < 2 markers leaves count 0, as the original's first test). */
 int  sim_pacenotes_build(sim_pacenotes *pn, const sim_route *r,
@@ -1652,8 +1660,8 @@ typedef struct sim_race {
     /* 0x0045A31E's levels and the thunder flag, from car 0's
      * sim_world.wx after every tick (tick.c) - the audio thread's input. */
     sim_weather weather;
-    long       icons_due;      /* FUN_0043FE55: the HUD's arrow queue, the
-                                * car's +0xF58. - NOT ported       */
+    sim_pace_icons pace_icons[SIM_ROSTER_SLOTS];
+    long       icons_due;      /* requested arrows, including a full queue */
     long    guru;              /* FUN_0043FAC8's "invalid currsegment" guru:
                                 * the port returns "not crossed" instead    */
     long    wild;              /* a store the original makes past what the
@@ -1808,9 +1816,5 @@ void sim_speech_push(sim_race *rc, int32_t kind, uint32_t slot, int32_t value);
  * is more than 16 ahead; l p plyd (+0x09C) becomes the target. */
 void sim_pacenote_trigger_q(car_state *car, sim_race *rc, uint32_t slot);
 
-/* FUN_0043FD1D: the first sentence keyed to `index`, its tokens to the first
- * 0 as SIM_SPEECH_QUEUE requests; a token >= 0x54 ends it ("invalid pace
- * data").  Nothing without rc->notes. */
-void sim_pacenote_speak_q(sim_race *rc, uint32_t slot, uint32_t index);
 
 #endif /* RALLY_SIM_PHYSICS_H */

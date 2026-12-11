@@ -21,10 +21,7 @@
  *  a code read past the route stops the walk (the original reads
  *     route[routeCount], whatever the collected list holds there - six reads
  *     corpus-wide, all on LEVEL01-06's demo strips, none ever spoken);
- *  the arrays are bounded where the original writes on.
- *  FUN_0043FD1D's on-screen arrows (FUN_0043FDB7 -> FUN_0043FE55, the
- *     car's +0xF58 queue) and FUN_0043FDD5's ageing of them are not ported:
- *     counted in icons_due, the HUD's. */
+ *  the arrays are bounded where the original writes on. */
 
 #include "physics.h"
 
@@ -304,7 +301,35 @@ void sim_speech_push(sim_race *rc, int32_t kind, uint32_t slot, int32_t value)
     q->value = value;
 }
 
-void sim_pacenote_speak_q(sim_race *rc, uint32_t slot, uint32_t index)
+static void icon_push(sim_pace_icons *q, unsigned id, uint32_t tick)
+{
+    if (q->count == SIM_PACE_ICONS) return;
+    if (q->count == 0) q->x = q->target_x = 0;
+    else q->target_x -= 32;
+    q->tick[q->count] = tick;
+    q->id[q->count++] = (uint8_t)id;
+}
+
+static void icon_step(sim_pace_icons *q, uint32_t tick)
+{
+    unsigned expired = 0;
+    while (expired < q->count && tick - q->tick[expired] >= 300u) expired++;
+    if (expired) {
+        q->count -= expired;
+        if (q->count) {
+            memmove(q->tick, q->tick + expired, q->count * sizeof q->tick[0]);
+            memmove(q->id, q->id + expired, q->count * sizeof q->id[0]);
+        }
+        q->target_x += 32 * (int)expired;
+        q->x += 64 * (int)expired;
+    }
+    if (q->x > q->target_x) {
+        q->x -= 4;
+        if (q->x < q->target_x) q->x = q->target_x;
+    }
+}
+
+static void pacenote_speak(sim_race *rc, uint32_t slot, uint32_t index, uint32_t tick)
 {
     const sim_pacenotes *pn = rc->notes;
     int32_t i, o;
@@ -322,8 +347,10 @@ void sim_pacenote_speak_q(sim_race *rc, uint32_t slot, uint32_t index)
             return;
         }
         sim_speech_push(rc, SIM_SPEECH_QUEUE, slot, t);   /* 0x0045AD2B      */
-        if (t < 0x20 && icon_of[t] != -1)  /* FUN_0043FDB7 -> FUN_0043FE55   */
+        if (t < 0x20 && icon_of[t] != -1) {
             rc->icons_due++;
+            icon_push(&rc->pace_icons[slot], (unsigned)icon_of[t], tick);
+        }
     }
 }
 
@@ -331,6 +358,7 @@ void sim_pacenote_trigger_q(car_state *car, sim_race *rc, uint32_t slot)
 {
     int32_t look, target;
     uint32_t i;
+    uint32_t tick = (uint32_t)car->alivet;
 
     if (car->rfn != 0 || car->oot != 0 || car->oor != 0) return;
     if (rc->quiet_q != 0 || rc->mode.countdown_skip != 0) return;
@@ -352,9 +380,9 @@ void sim_pacenote_trigger_q(car_state *car, sim_race *rc, uint32_t slot)
         i = car->l_p_plyd;
         do {
             i++;
-            sim_pacenote_speak_q(rc, slot, i);
+            pacenote_speak(rc, slot, i, tick);
         } while (i < (uint32_t)target);               /* JB                  */
         car->l_p_plyd = (uint32_t)target;
     }
-    /* 0x0043FD17: FUN_0043FDD5, the arrows' ageing - not ported */
+    icon_step(&rc->pace_icons[slot], tick);
 }

@@ -64,8 +64,8 @@
  *     results screen.
  * Inputs the port does not model, so their elements never draw, exactly as
  * the original's guards leave them: race position (-1 in gmode 0), the gaps
- * and thumbnails of the cars behind and ahead (-1, messagesystem_init), the
- * pacenote arrows (car+0xF98 = 0), bit 0x08's box (off in 0xF7). */
+ * and thumbnails of the cars behind and ahead (-1, messagesystem_init),
+ * bit 0x08's box (off in 0xF7). */
 #ifndef RALLY_HUD_H
 #define RALLY_HUD_H
 
