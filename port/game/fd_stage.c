@@ -654,8 +654,13 @@ static int f48229e(cx *c)
     p_tok(c, F_RES2, 0x208, 0x1EC, 0x129);
     if ((rc = f488fba(c)) != 0) return rc;
     P = cur_player(c);
-    value_text(c, F_RES1, t401a25(c, R(P + 0x88), A_STR), 0x1FE, 0xFC);
-    value_text(c, F_RES1, t401afc(c, R(P + 0x94), 1, A_STR), 0x1FE, 0x12A);
+    if (R(P + 0xD0) == 6u && R(P + 0x88) == 0x36EE80u) {
+        p_tok(c, F_RES1, 0x4FB, 0x1FE, 0xFC); /* tokRESDNF */
+        value_text(c, F_RES1, put(c, A_STR, '-'), 0x1FE, 0x12A);
+    } else {
+        value_text(c, F_RES1, t401a25(c, R(P + 0x88), A_STR), 0x1FE, 0xFC);
+        value_text(c, F_RES1, t401afc(c, R(P + 0x94), 1, A_STR), 0x1FE, 0x12A);
+    }
     p_blit(c, 0x1Cu + R(P + 4), 0x1FE, 0xCF);
     e = f464958(c);
     p_text(c, F_RES1, e, 0x221, 0xCF);
