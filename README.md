@@ -1,19 +1,19 @@
 # Rally Championship Remaster
 
-<p align="center">
-  <strong>A modern, playable reimplementation of Mobil 1 Rally Championship (1999),<br>
-  for Windows, Linux and Linux handhelds</strong>
-</p>
+<!-- markdownlint-configure-file {"MD013":{"tables":false}} -->
 
-Mobil 1 Rally Championship (1999) is a rally game with long point-to-point stages and
-cars that feel like they weigh something. This project rebuilds it so it runs
-on modern hardware, including a handheld, while keeping the original's
-handling, physics, damage and race rules as faithful as measurement allows.
+**A modern, playable reimplementation of Mobil 1 Rally Championship (1999)**
+for Windows, Linux, Linux handhelds and Android.
+
+Mobil 1 Rally Championship (1999) is a rally game with long point-to-point
+stages and cars that feel like they weigh something. This project rebuilds it
+for modern hardware, including handhelds and phones, while keeping the
+original's handling, physics, damage and race rules as faithfully as possible.
 
 > **You need your own copy of the game.** This project ships the new engine
 > only. The original's data files are copyrighted and are not included, so you
-> must supply `RAL.EXE`, `files\` and `var\` from your own copy of Mobil 1 Rally
-> Championship.
+> must supply `RAL.EXE` and `files/` from your own copy of Mobil 1 Rally
+> Championship. Copy `var/` as well if you want to carry over existing saves.
 
 ## Background
 
@@ -30,13 +30,12 @@ favourites.
 
 ## Download
 
-Grab the latest build from the
-[**Releases page**](https://github.com/novocast/rally-championship-remaster/releases/latest).
-Each release is a set of files, one per platform. Download the one for your
-device (the "Source code" files GitHub adds automatically are not what you want).
+The [upstream releases](https://github.com/novocast/rally-championship-remaster/releases/latest)
+provide the desktop and PortMaster packages listed below. Changes on this fork's
+`develop` branch, including [Android](#android), may require a source build.
 
 | Platform | File | Install |
-|---|---|---|
+| --- | --- | --- |
 | Windows 10/11, 64-bit | `rally-<version>-windows-x64.zip` | [Windows](#windows) |
 | Linux desktop, x86-64 (Ubuntu 24.04 or later) | `rally-<version>-linux-x64.tar.gz` | [Linux](#linux-desktop) |
 | Linux handhelds with PortMaster (Knulli, muOS, ROCKNIX, ArkOS, ...) | `rally-<version>-portmaster-aarch64.zip` | [Handheld](#handhelds-portmaster) |
@@ -45,12 +44,11 @@ Each release also lists a `SHA256SUMS.txt` so you can check your download.
 
 ## What's been tested
 
-**Tested** means someone has run a release build on that device and played a
-race. **Plays well** means it ran at a comfortable frame rate. An empty box
-means nobody has checked yet, not "probably fine".
+**Tested** means someone has played a race on that device with the indicated
+build. An empty box means that configuration has not been verified.
 
 | Platform | Build | Tested | Plays well |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | Windows 10/11 x64 | Windows zip | ☑ | ☑ |
 | Ubuntu 24.04+ desktop, x86-64 | Linux tarball | ☐ | ☐ |
 | Lenovo Legion Go and other Windows handhelds | Windows zip | ☐ | ☐ |
@@ -60,12 +58,15 @@ means nobody has checked yet, not "probably fine".
 | Other aarch64 Linux handhelds (ArkOS and similar) | Handheld zip | ☐ | ☐ |
 | Raspberry Pi 4 / 5 (64-bit Linux) | Handheld zip | ☐ | ☐ |
 | Steam Deck and other x86-64 Linux PCs | Linux tarball | ☐ | ☐ |
+| Xiaomi 11T, Android 16 | Android `arm64-v8a` APK from source | ☑ | ☑ |
 | Windows on Arm, macOS | Not built | ☐ | ☐ |
 
-The other aarch64 rows use the same binary as the RG40XX-H and should work if
-the device has SDL2, an OpenGL ES 2 driver and glibc 2.29 or newer, but that is
-a guess until someone confirms it. For widescreen races, set `--window` to
-a wide resolution. Menus and the HUD keep their 4:3 proportions.
+Other aarch64 Linux devices need SDL2, an OpenGL ES 2 driver and a compatible
+glibc; check the device rather than assuming that a matching CPU is enough.
+
+For widescreen or ultrawide races, set `--window` to the desired resolution.
+The view shows more of the stage on either side instead of stretching it.
+Menus retain their 4:3 proportions, and the race HUD remains undistorted.
 
 Known issues: On the handheld the analogue throttle and brake act as on/off
 buttons, because Knulli accurately reports the triggers as buttons.
@@ -92,13 +93,14 @@ at `rally.log` next to `rally.exe`.
 The startup videos play from your game data. Press Enter, Space or Esc to skip
 them, or start with `--no-intro`.
 
-In menus, use the arrows or WASD to navigate, Enter or Space to select, and Esc to go back.
+In menus, use the arrows or WASD to navigate, Enter or Space to select, and Esc
+to go back.
 
 **Default driving keys** (custom bindings carry over with your saves;
 WASD and E/Q duplicate the stock bindings only when the letter is not already assigned):
 
 | Key | Action |
-|---|---|
+| --- | --- |
 | Up or W / Down or S | Throttle / brake |
 | Left or A / Right or D | Steer left / right |
 | `#` or E / Right Shift or Q | Gear up / down (gear up after the countdown) |
@@ -142,7 +144,7 @@ others). PortMaster must already be installed on the device.
 **Controls on the handheld:**
 
 | Button | Menus | Race |
-|---|---|---|
+| --- | --- | --- |
 | D-pad / left stick | Move | Left stick: steer |
 | R2 / L2 | | Throttle / brake |
 | A | Select | Handbrake |
@@ -154,13 +156,37 @@ others). PortMaster must already be installed on the device.
 | L1 (hold) | | Reset car |
 | **Select + Start** | **Quit** | **Quit** |
 
+### Android
+
+The [Android project](android/) builds an SDL2/GLES APK from source. It targets
+`arm64-v8a` and `x86_64`; the ARM64 build was tested on a Xiaomi 11T. The build
+uses JDK 17, Gradle 9.1, Android SDK 36, NDK `28.2.13676358` and CMake `3.22.1`.
+Use [`android/fetch-sdl.sh`](android/fetch-sdl.sh) to fetch SDL2 before building.
+
+Install the APK, then copy `RAL.EXE` and `FILES/` into
+`/sdcard/Android/media/org.rally.championship/game/`. Saves go into the
+adjacent `save/` directory, not into the game data.
+
+Use the on-screen arrows, OK and ESC in menus. OK and ESC also skip the intro.
+In a race, drag on the left to steer; the pedals and gear buttons are on the
+right, separate from the minimap. A connected gamepad can replace the touch controls.
+
+On the tested Mali-G77 driver, the renderer automatically works around scenery
+holes caused by discarded fragments occluding later draws. On other devices
+running OpenGL ES 3, a shell launcher can opt in with `RALLY_GL_LATE_DEPTH=1`
+if the same issue occurs. `RALLY_GL_LATE_DEPTH=0` disables the workaround.
+
 ### Reporting a problem
 
-Every run writes a log: `rally.log` next to `rally.exe` or `rally` on Windows
-and Linux, `ports/rallychampionship/log.txt` on a handheld. Attach it to a
-[GitHub issue](https://github.com/novocast/rally-championship-remaster/issues)
-along with the release version, your device, and what you saw. Photos of
-anything that looks wrong on screen help a lot.
+For problems that also occur upstream, open an [upstream issue](https://github.com/novocast/rally-championship-remaster/issues).
+Keep the log, build version or commit SHA, device, and a screenshot or replay
+if available, especially if the problem occurs only on this fork.
+
+| Platform | Log |
+| --- | --- |
+| Windows / Linux desktop | `rally.log` next to `rally.exe` or `rally` |
+| PortMaster | `ports/rallychampionship/log.txt` |
+| Android | `/sdcard/Android/media/org.rally.championship/rally.log` |
 
 ---
 
@@ -186,6 +212,7 @@ DirectInput) are replaced with portable equivalents:
 
 - `port/`: the game and platform code in C: the renderer, simulation, menus,
   HUD, audio and the `rally` executable, built with CMake.
+- `android/`: the Gradle project and SDL2 activity for the Android build.
 - `tools/formats/`: the parsers for the original's file formats (`.ro3`
   geometry, `.bun` bundles, levels, textures), used by the game and usable as
   standalone command-line tools.
@@ -210,6 +237,11 @@ cmake --build port/build --target rally
 
 Windows and aarch64 handheld builds are cross-compiled from Linux; the guide
 covers both.
+
+For an original Windows executable icon, set the CMake cache entry
+`RALLY_ICON_SOURCE` to the path of your own `RAL.EXE`. This optional step needs
+Python 3; the extracted icon stays in the build directory. It does not set a
+Linux window or launcher icon.
 
 ## Licence
 
