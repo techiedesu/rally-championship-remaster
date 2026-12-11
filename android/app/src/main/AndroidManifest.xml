@@ -7,7 +7,6 @@
 
     <application
         android:label="Rally Championship"
-        android:icon="${rallyLauncherIcon}"
         android:allowBackup="false"
         android:hasFragileUserData="true"
         android:isGame="true"
