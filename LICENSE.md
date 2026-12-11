@@ -2,6 +2,8 @@
 
 Required Notice: Copyright (c) 2026 novocast (<https://github.com/novocast/rally-championship-remaster>)
 
+Required Notice: Copyright (c) 2026 techiedesu (fork contributions; <https://github.com/techiedesu/rally-championship-remaster>)
+
 This licence covers the source code in this repository. The art in `overrides/`
 is licensed separately under CC BY-NC 4.0 (see [overrides/LICENSE](overrides/LICENSE)).
 Third-party code under `port/third_party/` keeps its own licence.

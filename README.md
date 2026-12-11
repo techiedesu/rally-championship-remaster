@@ -28,15 +28,16 @@ favourites.
 
 ## Download
 
-The [upstream releases](https://github.com/novocast/rally-championship-remaster/releases/latest)
-provide the desktop and PortMaster packages listed below. Changes on this fork's
-`develop` branch, including [Android](#android), may require a source build.
+Download the packages below from the [techiedesu fork releases](https://github.com/techiedesu/rally-championship-remaster/releases/latest).
+The [novocast upstream releases](https://github.com/novocast/rally-championship-remaster/releases/latest)
+are maintained separately.
 
 | Platform | File | Install |
 | --- | --- | --- |
 | Windows 10/11, 64-bit | `rally-<version>-windows-x64.zip` | [Windows](#windows) |
 | Linux desktop, x86-64 (Ubuntu 24.04 or later) | `rally-<version>-linux-x64.tar.gz` | [Linux](#linux-desktop) |
 | Linux handhelds with PortMaster (Knulli, muOS, ROCKNIX, ArkOS, ...) | `rally-<version>-portmaster-aarch64.zip` | [Handheld](#handhelds-portmaster) |
+| Android ARM64 | `rally-<version>-android-arm64.apk` | [Android](#android) |
 
 Each release also lists a `SHA256SUMS.txt` so you can check your download.
 
@@ -161,7 +162,8 @@ The [Android project](android/) builds an SDL2/GLES APK from source. It targets
 uses JDK 17, Gradle 9.1, Android SDK 36, NDK `28.2.13676358` and CMake `3.22.1`.
 Use [`android/fetch-sdl.sh`](android/fetch-sdl.sh) to fetch SDL2 before building.
 
-Install the APK, then copy `RAL.EXE` and `FILES/` into
+Install the published test-only APK with `adb install -t rally-1.2.0-android-arm64.apk`,
+then copy `RAL.EXE` and `FILES/` into
 `/sdcard/Android/media/org.rally.championship/game/`. Saves go into the
 adjacent `save/` directory, not into the game data.
 
@@ -243,8 +245,8 @@ Linux window or launcher icon.
 
 ## Licence
 
-- **Code:** [PolyForm Noncommercial 1.0.0](LICENSE.md). Use it, change it and
-  share it for any non-commercial purpose, keeping the credit notice.
+- **Code:** [PolyForm Noncommercial 1.0.0](LICENSE.md). Keep the copyright notices
+  for novocast (upstream) and techiedesu (fork contributions) when redistributing.
 - **Replacement art** in `overrides/`: [CC BY-NC 4.0](overrides/LICENSE).
 - **Third-party code** in `port/third_party/` keeps its own licence
   (miniaudio and stb_image: public domain or MIT).
