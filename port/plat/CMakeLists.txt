@@ -26,7 +26,13 @@ if(PkgConfig_FOUND)
   pkg_check_modules(SDL2PC QUIET sdl2)
 endif()
 
-if(SDL2PC_FOUND)
+if(TARGET SDL2::SDL2)
+  # SDL2 built in the same tree (the Android project's add_subdirectory)
+  add_library(rally_sdl2 INTERFACE)
+  target_link_libraries(rally_sdl2 INTERFACE SDL2::SDL2)
+  set(RALLY_HAVE_SDL2 ON)
+  set(RALLY_SDL2_SUMMARY "in-tree")
+elseif(SDL2PC_FOUND)
   add_library(rally_sdl2 INTERFACE)
   target_include_directories(rally_sdl2 SYSTEM INTERFACE ${SDL2PC_INCLUDE_DIRS})
   target_link_libraries(rally_sdl2 INTERFACE ${SDL2PC_LINK_LIBRARIES})
@@ -96,14 +102,20 @@ target_link_libraries(plat_audio_ma PRIVATE rally_c_flags PUBLIC rally_miniaudio
 # ---- the SDL2 backends ----------------------------------------------------
 
 if(RALLY_HAVE_SDL2)
-  add_library(plat_sdl2_gl STATIC plat_sdl2.c plat_gl.c ${PLAT_HEADERS})
+  add_library(plat_sdl2_gl STATIC plat_sdl2.c plat_gl.c plat_touch.c ${PLAT_HEADERS})
   target_include_directories(plat_sdl2_gl PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
   target_link_libraries(plat_sdl2_gl PRIVATE rally_c_flags
                         PUBLIC rally_sdl2 plat_audio_ma)
 
-  add_library(plat_sdl2_gles2 STATIC plat_sdl2.c plat_gl.c ${PLAT_HEADERS})
+  add_library(plat_sdl2_gles2 STATIC plat_sdl2.c plat_gl.c plat_touch.c ${PLAT_HEADERS})
   target_include_directories(plat_sdl2_gles2 PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
   target_compile_definitions(plat_sdl2_gles2 PRIVATE PLAT_SDL2_GLES2)
   target_link_libraries(plat_sdl2_gles2 PRIVATE rally_c_flags
                         PUBLIC rally_sdl2 plat_audio_ma)
+endif()
+
+if(NOT ANDROID)
+  add_executable(plat_touch_check plat_touch_check.c plat_touch.c)
+  target_link_libraries(plat_touch_check PRIVATE rally_c_flags)
+  add_test(NAME plat_touch COMMAND plat_touch_check)
 endif()

@@ -1342,6 +1342,12 @@ enum { PADK_MENU, PADK_RACE, PADK_WAIT, PADK_VIEW };
 static int pad_ctx;
 static int pad_nintendo;
 
+static void set_pad_ctx(int context)
+{
+    pad_ctx = context;
+    plat_touch_context(G.modal == MODAL_RETIRE ? 2 : context == PADK_RACE && !G.race_over);
+}
+
 static int pad_key(int sc)
 {
     plat_pad p;
@@ -1385,11 +1391,21 @@ static int pad_key(int sc)
             return G.race_over && (b & (PLAT_PAD_A | PLAT_PAD_START)) != 0;
         return 0;
     }
+    if (G.modal == MODAL_RETIRE && G.have_lex) {
+        int id;
+        for (id = 0xC3; id <= 0xC5; id++) {
+            int c = (unsigned char)lexicon_text(&G.lex, id)[0] | 0x20;
+            if (c >= 'a' && c <= 'z' && sc == 4 + c - 'a')
+                return (b & (id == 0xC3 ? PLAT_PAD_A : id == 0xC4 ? PLAT_PAD_B : PLAT_PAD_X)) != 0;
+        }
+        return 0;
+    }
     switch (sc) {
     case 28: return (b & PLAT_PAD_A) != 0;                      /* y */
     case 17: return (b & PLAT_PAD_B) != 0;                      /* n */
     case 4:  return (b & PLAT_PAD_X) != 0;                      /* a */
-    case 40: return (b & (PLAT_PAD_START | PLAT_PAD_Y)) != 0;
+    case 40: return (b & (PLAT_PAD_A | PLAT_PAD_START | PLAT_PAD_Y)) != 0;
+    case 41: return (b & (PLAT_PAD_B | PLAT_PAD_BACK)) != 0;
     }
     return 0;
 }
@@ -4254,8 +4270,7 @@ static int race(options *op)
         if (plat_quit_requested()) { app_quit = 1; break; }
         snd_tick(&S);                       /* AUDIOTDB's service */
         ft[2] = plat_time_us();
-        pad_ctx = view_on ? PADK_VIEW                               
-                : G.modal != MODAL_NONE ? PADK_WAIT : PADK_RACE;   
+        set_pad_ctx(view_on ? PADK_VIEW : G.modal != MODAL_NONE ? PADK_WAIT : PADK_RACE);
         for (i = 0; i < VK_COUNT; i++) {
             int d = G.video ? key_down(keys[i]) : 0;
             pressed[i] = d && !keydown[i];
@@ -4765,7 +4780,7 @@ static int finish(options *op)
         C.log = S.log;                   /* the --sound-log's request lines  */
     }
     memset(G.fold_down, 1, sizeof G.fold_down);   /* no key "pressed" at once */
-    pad_ctx = PADK_WAIT;
+    set_pad_ctx(PADK_WAIT);
     t0_ms = (o.frame_ms || o.jitter) ? 0u : (uint32_t)(plat_time_us() / 1000u);
     while (!quit) {
         unsigned char jp[0x80];
@@ -5386,7 +5401,7 @@ static int menus(options *op)
             plat_input_poll();
             if (plat_quit_requested()) break;
             snd_tick(&S);                       /* AUDIOTDB's service */
-            pad_ctx = PADK_MENU;                
+            set_pad_ctx(PADK_MENU);
             for (i = 0; i < 6; i++) {
                 int d = G.video ? key_down(sc[i]) : 0;
                 if (i == 4 && G.video) d |= plat_input_key(88);   /* KP ENTER */

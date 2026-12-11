@@ -473,6 +473,8 @@ void plat_audio_voice_set_group(plat_voice v, plat_audio_group g);
  * the path, per binding, in game code. */
 
 void plat_input_poll(void);
+void plat_touch_context(int layout);
+int plat_touch_view(int *layout, unsigned *lit, float *steer);
 
 /* Non-zero once the user has asked the window to close (the title-bar close
  * button, Alt-F4, the OS asking the app to quit), as of the last
