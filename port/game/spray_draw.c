@@ -141,6 +141,26 @@ static int load_pcx(const char *path, uint32_t *px, char *err, size_t errlen)
     return rc;
 }
 
+static void feather_cloud(uint32_t *atlas, unsigned cell)
+{
+    unsigned x, y;
+    uint32_t *tile = atlas + (cell / 8u) * 32u * 256u + (cell % 8u) * 32u;
+    static const unsigned fade[3] = { 0, 64, 191 };
+
+    for (y = 0; y < 32; y++) {
+        unsigned dy = y < 16 ? y : 31 - y;
+        for (x = 0; x < 32; x++) {
+            unsigned dx = x < 16 ? x : 31 - x;
+            unsigned edge = dx < dy ? dx : dy;
+            if (edge < 3) {
+                uint32_t *p = &tile[y * 256 + x];
+                unsigned alpha = ((*p >> 24) * fade[edge] + 127) / 255;
+                *p = (*p & 0x00ffffffu) | (alpha << 24);
+            }
+        }
+    }
+}
+
 int spray_load_atlas(spray *s, const char *p_data, const char *p_mask,
                      char *err, size_t errlen)
 {
@@ -157,6 +177,11 @@ int spray_load_atlas(spray *s, const char *p_data, const char *p_mask,
         uint32_t c = (data[i] & 0x00FFFFFFu) | a;
         data[i] = (c & 0xFF00FF00u) | ((c >> 16) & 0xFFu) | ((c & 0xFFu) << 16);
     }
+    /* Full-cell cloud masks retain alpha at the edge, visible as a seam
+     * when a billboard grows to hundreds of screen pixels. Feather only
+     * the cloud cells, not every tile in the shared effects atlas. */
+    feather_cloud(data, 56);
+    for (i = 61; i <= 63; i++) feather_cloud(data, i);
     lv[0] = data;
     s->atlas = plat_gfx_tex_create(256u, 256u, lv, 1);
     if (!s->atlas) {
