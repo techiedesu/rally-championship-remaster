@@ -31,6 +31,7 @@ struct menu3d {
     int           ntypes;
     uint32_t      env_plate;          /* the manifest's entry for id 0x87   */
     int           tex_ready;
+    unsigned char bound[OBJ_TYPES];
     plate_cache   pc;
     stage_view    view;
     objlit_env    env;
@@ -92,18 +93,11 @@ menu3d *menu3d_open(const ral_image *im, const char *files_root,
                     char *err, size_t n)
 {
     menu3d *m = (menu3d *)calloc(1, sizeof *m);
-    uint32_t load[256];
     int32_t lo[3] = { 0, 0, 0x7F }, hi[3] = { 0xFF, 0xFF, 0xFF };
     if (!m) { snprintf(err, n, "out of memory"); return NULL; }
     snprintf(m->files, sizeof m->files, "%s", files_root);
     if (parse_types(m, im, err, n) < 0) { free(m); return NULL; }
     objscene_init(&m->os);
-    /* FUN_004248B9's sweep over the table.  Type 0's model 1 ([0x00581BC4] at
-     * 0x004715EC) is left out: FUN_00420F8A searches from type 1, so nothing
-     * in the menus can reach it. */
-    memcpy(load, m->model, sizeof load);
-    load[0] = 0;
-    objscene_load_types(&m->os, load, m->ntypes, m->files);
 
     /* 0x0046C4B4: the menus' light, set by every 0x0046C45F */
     m->env.lo = 0x50; m->env.hi = 0xFF;
@@ -173,34 +167,34 @@ void menu3d_view(menu3d *m, int32_t off_x, int32_t off_y, int32_t zoom)
     m->env.off_y = (float)off_y;
 }
 
+static plat_tex load_plate(menu3d *m, unsigned id)
+{
+    const plate_grade grade = { PLATE_GRADE_NEUTRAL, PLATE_GRADE_NEUTRAL };
+    char err[256];
+    plat_tex tex = 0;
+    if (plate_cache_get(&m->pc, m->files, id, &grade, &tex, err, sizeof err) != 0)
+        fprintf(stderr, "menu3d: plate %u: %s\n", id, err);
+    return tex;
+}
+
 static void ensure_tex(menu3d *m)
 {
-    static uint16_t tid[OBJ_TYPES * OBJ_TEXIDS_MAX];
-    plate_grade g;
-    unsigned i, k;
-    char err[256];
-    plat_tex t;
-    if (m->tex_ready) return;
-    if (plate_cache_init(&m->pc) != 0) return;
+    if (m->tex_ready || plate_cache_init(&m->pc) != 0) return;
     m->tex_ready = 1;
-    /* FUN_004713BA writes LOCALDAT +0x64C / +0x650 = 0x100 (0x00471574): the
-     * neutral grade */
-    g.saturation = PLATE_GRADE_NEUTRAL;
-    g.brightness = PLATE_GRADE_NEUTRAL;
-    k = objscene_texids(&m->os, tid, (unsigned)(sizeof tid / sizeof tid[0]));
-    for (i = 0; i < k; i++) {
-        t = 0;
-        if (plate_cache_get(&m->pc, m->files, tid[i], &g, &t, err, sizeof err) != 0)
-            fprintf(stderr, "menu3d: plate %u: %s\n", tid[i], err);
-        objscene_set_texture(&m->os, tid[i], t);
-    }
-    t = 0;
-    if (plate_cache_get(&m->pc, m->files, m->env_plate, &g, &t, err, sizeof err) != 0)
-        fprintf(stderr, "menu3d: plate %u: %s\n", m->env_plate, err);
-    m->env.tex87 = t;
-    /* Not "menu3d: ...": menu_models.sh reads those as draws */
-    printf("car selector: %u plates from graphics overrides\n",
-           plate_overrides_taken());
+    m->env.tex87 = load_plate(m, m->env_plate);
+}
+
+static void ensure_model(menu3d *m, int type)
+{
+    objscene_type *ty;
+    unsigned i;
+    if (type <= 0 || type >= m->ntypes || !m->model[type] || m->bound[type]) return;
+    ty = &m->os.type[type];
+    if (!ty->model) objscene_load_menu_model(&m->os, type, m->model[type], m->files);
+    if (!m->tex_ready) return;
+    for (i = 0; i < ty->ntexid; i++)
+        ty->tex[i] = load_plate(m, ty->texid[i]);
+    m->bound[type] = 1;
 }
 
 void menu3d_begin(menu3d *m)
@@ -233,6 +227,7 @@ void menu3d_draw(menu3d *m, int type, const objlit_place *p, int win_w, int win_
     ral_mat4 mv;
     int safe_w = camview_safe_width(win_w, win_h);
     objlit_stats one;
+    ensure_model(m, type);
     objlit_matrix(&mv, p);                         /* 0x0048C4B6 */
     m->env.scale_x = (float)safe_w / (float)FE_W;
     m->env.scale_y = (float)win_h / (float)FE_H;

@@ -307,6 +307,12 @@ void plat_audio_voice_set_group(plat_voice v, plat_audio_group g)
 /* ---- 7. input ---------------------------------------------------------- */
 
 void plat_input_poll(void) {}
+void plat_touch_context(int layout) { (void)layout; }
+int plat_touch_view(int *layout, unsigned *lit, float *steer)
+{
+    (void)layout; (void)lit; (void)steer;
+    return 0;
+}
 
 /* No window, so nobody can ask it to close. */
 int plat_quit_requested(void) { return 0; }

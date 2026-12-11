@@ -645,22 +645,10 @@ int objscene_car_windows(const objscene *os, int car, const float oct[8],
     return objscene_car_crush(os, car, oct, out, NULL);
 }
 
-int objscene_load_types(objscene *os, const uint32_t *model, int ntypes,
-                        const char *files_root)
+void objscene_load_menu_model(objscene *os, int type, uint32_t model, const char *files_root)
 {
-    int t, n = 0;
-
-    if (!os->info) {
-        info_load(os, files_root);
-    }
-    for (t = 0; t < ntypes && t < OBJ_TYPES; t++) {
-        if (model[t] != 0u) {
-            n += obj_load_one(os, t, model[t], files_root);
-        }
-    }
-    tex_union(os);
-    os->tex_ids = os->n_tex_all;
-    return n;
+    if (!os->info) info_load(os, files_root);
+    obj_load_one(os, type, model, files_root);
 }
 
 /* ===================================================================== *

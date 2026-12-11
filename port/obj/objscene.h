@@ -247,13 +247,9 @@ void objscene_load(objscene *os, const ld_file *ld, int have_ld,
 int objscene_load_car(objscene *os, int car, uint32_t model,
                       const char *files_root);
 
-/* A whole type table that is NOT LOCALDAT's - the frontend's, which
- * FUN_004713BA writes as code constants (0x004715EC..0x004717C5) - loaded the
- * way FUN_004248B9 loads LOCALDAT's: `model[t]` for t < ntypes, 0 = none.
- * Each type gets the port's binding-map harvest, as a car does.  Returns the
- * number of types that now have a model. */
-int objscene_load_types(objscene *os, const uint32_t *model, int ntypes,
-                        const char *files_root);
+/* Load one frontend model and harvest its plate ids into os->type[type].
+ * The menu binds those plates directly; no scene texture union is built. */
+void objscene_load_menu_model(objscene *os, int type, uint32_t model, const char *files_root);
 
 /* ---- the textures ------------------------------------------------------ *
  *
