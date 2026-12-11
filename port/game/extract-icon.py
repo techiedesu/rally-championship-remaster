@@ -69,4 +69,13 @@ if __name__ == '__main__':
         icon = extract(source.read_bytes())
     except (ValueError, KeyError, StopIteration, struct.error) as error:
         sys.exit(f'{source}: cannot extract a Windows icon ({error})')
-    destination.write_bytes(icon)
+    if destination.suffix.lower() == '.png':
+        from io import BytesIO
+        try:
+            from PIL import Image
+        except ModuleNotFoundError:
+            sys.exit('PNG output requires Pillow (python -m pip install Pillow)')
+        with Image.open(BytesIO(icon)) as image:
+            image.save(destination, format='PNG')
+    else:
+        destination.write_bytes(icon)

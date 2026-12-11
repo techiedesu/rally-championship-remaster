@@ -2,6 +2,9 @@ plugins {
     id 'com.android.application'
 }
 
+def rallyIconPng = providers.gradleProperty('rallyIconPng')
+def rallyIconRes = layout.buildDirectory.dir('generated/rallyLauncher/res')
+
 android {
     namespace 'org.rally.championship'
     compileSdk 36
@@ -25,7 +28,25 @@ android {
         cmake { path 'src/main/jni/CMakeLists.txt'; version '3.22.1' }
     }
     sourceSets.main.java.srcDirs += '../SDL2/android-project/app/src/main/java'
+    if (rallyIconPng.isPresent()) {
+        sourceSets.main.res.srcDir(rallyIconRes.get().asFile)
+    }
     buildTypes {
         release { signingConfig signingConfigs.debug }
     }
+}
+
+if (rallyIconPng.isPresent()) {
+    def icon = rootProject.file(rallyIconPng.get())
+    if (!icon.isFile()) {
+        throw new GradleException("rallyIconPng does not name a file: ${icon}")
+    }
+    def prepareRallyIcon = tasks.register('prepareRallyIcon', Sync) {
+        from(icon) {
+            into 'mipmap-mdpi'
+            rename { 'rally_launcher.png' }
+        }
+        into(rallyIconRes)
+    }
+    tasks.named('preBuild').configure { dependsOn(prepareRallyIcon) }
 }
