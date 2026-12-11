@@ -67,7 +67,7 @@ if otool -L "$ST/rally" "$ST/lib/libSDL2-2.0.0.dylib" | grep -E '/(usr/local|opt
 fi
 
 ( find overrides -type f ! -name '*.orig.png' ) | while read -r f; do mkdir -p "$ST/$(dirname "$f")"; cp "$f" "$ST/$f"; done
-cp LICENSE                            "$ST/licenses/LICENSE-rally-championship-remaster.txt"
+cp LICENSE.md                         "$ST/licenses/LICENSE-rally-championship-remaster.md"
 cp overrides/LICENSE                  "$ST/licenses/LICENSE-overrides.txt"
 cp port/third_party/miniaudio/LICENSE "$ST/licenses/LICENSE-miniaudio.txt"
 sed -n '/^This software is available under 2 licenses/,$p' port/third_party/stb/stb_image.h > "$ST/licenses/LICENSE-stb_image.txt"

@@ -75,7 +75,7 @@ EOF
   mkdir -p "$G/$(dirname "$f")"; cp "$REPO/$f" "$G/$f"
 done
 # licences: this project's code and art, and the third-party code it contains
-cp "$REPO/LICENSE"                                "$G/licenses/LICENSE-rally-championship-remaster.txt"
+cp "$REPO/LICENSE.md"                             "$G/licenses/LICENSE-rally-championship-remaster.md"
 cp "$REPO/overrides/LICENSE"                      "$G/licenses/LICENSE-overrides.txt"
 cp "$REPO/port/third_party/miniaudio/LICENSE"     "$G/licenses/LICENSE-miniaudio.txt"
 sed -n '/^This software is available under 2 licenses/,$p' \

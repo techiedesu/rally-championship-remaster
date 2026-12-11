@@ -91,7 +91,7 @@ WZ="$STAGE/win/rally-$VER-windows-x64"
 mkdir -p "$WZ/licenses"
 cp "$W/bin/rally.exe" "$W/bin/SDL2.dll" "$WZ/"
 ( find overrides -type f ! -name '*.orig.png' ) | while read -r f; do mkdir -p "$WZ/$(dirname "$f")"; cp "$f" "$WZ/$f"; done
-cp LICENSE                                   "$WZ/licenses/LICENSE-rally-championship-remaster.txt"
+cp LICENSE.md                                "$WZ/licenses/LICENSE-rally-championship-remaster.md"
 cp overrides/LICENSE                         "$WZ/licenses/LICENSE-overrides.txt"
 cp port/third_party/miniaudio/LICENSE        "$WZ/licenses/LICENSE-miniaudio.txt"
 sed -n '/^This software is available under 2 licenses/,$p' port/third_party/stb/stb_image.h > "$WZ/licenses/LICENSE-stb_image.txt"
@@ -125,7 +125,7 @@ SDLSO=$(ldd "$LZ/rally" | awk '/libSDL2-2\.0\.so\.0/ {print $3}')
 [ -f "$SDLSO" ] || { echo "release: rally does not link libSDL2-2.0.so.0"; exit 1; }
 cp -L "$SDLSO" "$LZ/lib/libSDL2-2.0.so.0"
 ( find overrides -type f ! -name '*.orig.png' ) | while read -r f; do mkdir -p "$LZ/$(dirname "$f")"; cp "$f" "$LZ/$f"; done
-cp LICENSE                                   "$LZ/licenses/LICENSE-rally-championship-remaster.txt"
+cp LICENSE.md                                "$LZ/licenses/LICENSE-rally-championship-remaster.md"
 cp overrides/LICENSE                         "$LZ/licenses/LICENSE-overrides.txt"
 cp port/third_party/miniaudio/LICENSE        "$LZ/licenses/LICENSE-miniaudio.txt"
 sed -n '/^This software is available under 2 licenses/,$p' port/third_party/stb/stb_image.h > "$LZ/licenses/LICENSE-stb_image.txt"

@@ -1,7 +1,5 @@
 # Rally Championship Remaster
 
-<!-- markdownlint-configure-file {"MD013":{"tables":false}} -->
-
 **A modern, playable reimplementation of Mobil 1 Rally Championship (1999)**
 for Windows, Linux, Linux handhelds and Android.
 
@@ -245,7 +243,7 @@ Linux window or launcher icon.
 
 ## Licence
 
-- **Code:** [PolyForm Noncommercial 1.0.0](LICENSE). Use it, change it and
+- **Code:** [PolyForm Noncommercial 1.0.0](LICENSE.md). Use it, change it and
   share it for any non-commercial purpose, keeping the credit notice.
 - **Replacement art** in `overrides/`: [CC BY-NC 4.0](overrides/LICENSE).
 - **Third-party code** in `port/third_party/` keeps its own licence
