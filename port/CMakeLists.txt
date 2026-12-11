@@ -18,7 +18,7 @@
 cmake_minimum_required(VERSION 3.16)
 
 project(rally-port
-        VERSION   1.0.0
+        VERSION   1.2.0
         LANGUAGES C
         DESCRIPTION "Rally Championship (1999) reimplementation")
 
