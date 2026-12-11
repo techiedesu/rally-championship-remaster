@@ -3128,6 +3128,9 @@ static void load(const options *o)
         }
         for (k = 0; k < 256; k++) {
             plat_tex t = 0;
+#ifdef __EMSCRIPTEN__
+            if ((k & 7) == 0) plat_sleep_ms(0);
+#endif
             if (plate_cache_get(&pc, p_files, stg.plate[k], &g, &t,
                                 err, sizeof err) != 0) {
                 fprintf(stderr, "rally: plate %u: %s\n", stg.plate[k], err);
@@ -3173,6 +3176,9 @@ static void load(const options *o)
                                          (unsigned)(sizeof tid / sizeof tid[0]));
             unsigned i;
             for (i = 0; i < n; i++) {
+#ifdef __EMSCRIPTEN__
+                if ((i & 7u) == 0) plat_sleep_ms(0);
+#endif
                 plat_tex t = 0;
                 if (plate_cache_get(&pc, p_files, tid[i], &g, &t,
                                     err, sizeof err) != 0) {
@@ -4387,6 +4393,9 @@ static int race(options *op)
             if (o.steps && G.steps_run >= o.steps) break;
             if (!step()) break;
             done++;
+#ifdef __EMSCRIPTEN__
+            if ((done & 7) == 0) plat_sleep_ms(0);
+#endif
             /* 0x004436AD: CALL FUN_004436C1 / JB - the race is over. */
             if (G.race_over) break;
         }

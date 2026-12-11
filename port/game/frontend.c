@@ -5431,7 +5431,6 @@ static int back(fe *f, char *err, size_t n)
 fe *fe_open(const char *assets, const char *image, char *err, size_t n)
 {
     fe *f = (fe *)calloc(1, sizeof *f);
-    char path[1024];
     int k;
     uint32_t p0;
     if (!f) { snprintf(err, n, "out of memory"); return NULL; }
@@ -5446,6 +5445,9 @@ fe *fe_open(const char *assets, const char *image, char *err, size_t n)
     }
     if (load_buttons(f, err, n) || load_fonts(f, err, n) || wire_fonts(f, err, n))
         goto fail;
+#ifdef __EMSCRIPTEN__
+    plat_sleep_ms(0);
+#endif
     gfx2d_surface_init(&f->surf, f->px, W, H);
     for (k = 0; k < SC_COUNT; k++) load_table(f, &f->tab[k], sc_table[k]);
     f->textflash = (int)rd(f, A_TEXTFLASH);
@@ -5463,6 +5465,9 @@ fe *fe_open(const char *assets, const char *image, char *err, size_t n)
     f->dir = 0; f->rally = 0; f->stage = 1;      /* [0x708230/38/34] */
     for (k = 0; k < SC_COUNT; k++) f->saved[k] = 0;
     f->saved[SC_SETUP] = (int)rd(f, 0x006FA0F0u);   /* the screen's own saved cursor */
+#ifdef __EMSCRIPTEN__
+    plat_sleep_ms(0);
+#endif
     {
         char files[1024];
         if (vfs_resolve_dir(&f->fs, "files", files, sizeof files) == 0) {

@@ -33,6 +33,9 @@ static plat_sample load_audio(const char *path, int *result)
     size_t n = 0, cap = 0;
     plat_sample sample = PLAT_SAMPLE_NONE;
     int rate;
+#ifdef __EMSCRIPTEN__
+    unsigned batches = 0;
+#endif
 
     if (!movie) return sample;
     plm_set_video_enabled(movie, 0);
@@ -41,6 +44,9 @@ static plat_sample load_audio(const char *path, int *result)
     while ((frame = plm_decode_audio(movie)) != NULL) {
         size_t count = (size_t)frame->count * 2, i;
         if ((*result = intro_input()) != INTRO_DONE) goto out;
+#ifdef __EMSCRIPTEN__
+        if ((++batches & 7u) == 0) plat_sleep_ms(0);
+#endif
         if (count > UINT_MAX / sizeof *pcm - n) goto out;
         if (n + count > cap) {
             size_t next = n + count + cap / 2;

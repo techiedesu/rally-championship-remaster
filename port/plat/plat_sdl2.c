@@ -59,6 +59,10 @@
 #define SDL_MAIN_HANDLED
 #include <SDL.h>
 
+#ifdef __EMSCRIPTEN__
+#include <emscripten.h>
+#endif
+
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -421,8 +425,14 @@ void plat_video_present(void)     /* was ddsflip 0x00405518 */
 {
     int dw, dh;
     uint64_t now;
+#ifdef __EMSCRIPTEN__
+    unsigned delay_ms = 0;
+#endif
 
     if (!g_video_ok) {
+#ifdef __EMSCRIPTEN__
+        emscripten_sleep(0);
+#endif
         return;
     }
     /* when the window is not the game's size (fullscreen, or a
@@ -441,10 +451,20 @@ void plat_video_present(void)     /* was ddsflip 0x00405518 */
                                             < g_period_us * 95u / 100u) {
         uint64_t left = g_period_us * 95u / 100u - (now - g_last_present_us);
         if (left >= 1000u) {
+#ifdef __EMSCRIPTEN__
+            delay_ms = (unsigned)(left / 1000u);
+#else
             SDL_Delay((Uint32)(left / 1000u));
+#endif
         }
+#ifndef __EMSCRIPTEN__
         now = plat_time_us();
+#endif
     }
+#ifdef __EMSCRIPTEN__
+    emscripten_sleep(delay_ms);
+    now = plat_time_us();
+#endif
     g_last_present_us = now;
 }
 
@@ -1067,7 +1087,14 @@ uint64_t plat_time_us(void)
     return (uint64_t)((now / freq) * 1000000u + ((now % freq) * 1000000u) / freq);
 }
 
-void plat_sleep_ms(unsigned ms) { SDL_Delay(ms); }
+void plat_sleep_ms(unsigned ms)
+{
+#ifdef __EMSCRIPTEN__
+    emscripten_sleep(ms);
+#else
+    SDL_Delay(ms);
+#endif
+}
 
 /* ---- 10. memory -------------------------------------------------------- */
 /* Replaces VirtualAlloc / VirtualFree. malloc is the right answer on both
@@ -1194,6 +1221,16 @@ void plat_event_set(plat_event *e)
  * event is set, 0 on timeout. */
 int plat_event_wait(plat_event *e, int timeout_ms)
 {
+#ifdef __EMSCRIPTEN__
+    uint64_t deadline = timeout_ms > 0 ? plat_time_us() + (uint64_t)timeout_ms * 1000u : 0;
+
+    if (!e) return 0;
+    while (!e->set) {
+        if (timeout_ms == 0 || (timeout_ms > 0 && plat_time_us() >= deadline)) break;
+        emscripten_sleep(1);
+    }
+    return e->set;
+#else
     int got;
     if (!e || !e->m || !e->c) {
         return 0;
@@ -1224,6 +1261,7 @@ int plat_event_wait(plat_event *e, int timeout_ms)
     got = e->set;
     SDL_UnlockMutex(e->m);
     return got;
+#endif
 }
 
 void plat_event_destroy(plat_event *e)

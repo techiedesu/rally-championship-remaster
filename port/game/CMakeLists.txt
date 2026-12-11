@@ -14,6 +14,9 @@
 # ---------------------------------------------------------------------------
 
 option(RALLY_INTERP "debugging: rally keeps the original-code interpreter (x86vm.c)" OFF)
+if(RALLY_WEB AND RALLY_INTERP)
+  message(FATAL_ERROR "RALLY_INTERP needs a changeable x87 rounding mode; WebAssembly has none")
+endif()
 set(RALLY_VM_SRC vmstore.c)
 if(RALLY_INTERP)
   set(RALLY_VM_SRC x86vm.c)
@@ -72,13 +75,16 @@ endif()
 
 # aarch64 builds link the GLES2 backend; everything else desktop GL.
 # Override with -DRALLY_GAME_GLES2=ON/OFF.
-if(ANDROID OR (CMAKE_SYSTEM_PROCESSOR MATCHES "^(aarch64|arm64)$" AND NOT APPLE))
+if(RALLY_WEB OR ANDROID OR (CMAKE_SYSTEM_PROCESSOR MATCHES "^(aarch64|arm64)$" AND NOT APPLE))
   set(_rally_gles2_default ON)
 else()
   set(_rally_gles2_default OFF)
 endif()
 option(RALLY_GAME_GLES2 "rally links plat_sdl2_gles2 instead of plat_sdl2_gl"
        ${_rally_gles2_default})
+if(RALLY_WEB AND (NOT RALLY_GAME_GLES2 OR NOT RALLY_HAVE_SDL2))
+  message(FATAL_ERROR "The web target requires the SDL2 GLES2 backend")
+endif()
 
 # RALLY_DESKTOP picks which menu ROWS appear: a handheld has one built-in pad
 # and no window to size, so it hides the resolution and controller-device
@@ -108,9 +114,34 @@ target_link_libraries(rally PRIVATE rally_simload rally_objscene rally_stage
                       rally_gfx2d rally_formats rally_sim
                       ${RALLY_GAME_BACKEND} rally_c_flags m)
 
+if(RALLY_WEB)
+  set_target_properties(rally PROPERTIES SUFFIX ".js")
+  target_link_options(rally PRIVATE
+    -sMODULARIZE=1
+    -sEXPORT_ES6=1
+    -sEXPORT_NAME=createRallyModule
+    -sENVIRONMENT=web
+    -sINVOKE_RUN=0
+    -sEXIT_RUNTIME=1
+    -sEXPORTED_FUNCTIONS=_main
+    -sEXPORTED_RUNTIME_METHODS=FS,callMain
+    -sFORCE_FILESYSTEM=1
+    -sCASE_INSENSITIVE_FS=1
+    -sALLOW_MEMORY_GROWTH=1
+    -sINITIAL_MEMORY=134217728
+    -sMAXIMUM_MEMORY=2147483648
+    -sSTACK_SIZE=2097152
+    -sASYNCIFY=1
+    -sASYNCIFY_STACK_SIZE=65536
+    -sFULL_ES2=1
+    -sGL_ENABLE_GET_PROC_ADDRESS=1
+    -sMIN_WEBGL_VERSION=1
+    -sMAX_WEBGL_VERSION=2)
+endif()
+
 # wipers.c sets the x87's rounding mode (fesetround) around the original's
 # truncating sections: without -frounding-math the compiler may move the
 # arithmetic across those calls, or fold it under the default mode.
-if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang" AND NOT RALLY_WEB)
   set_source_files_properties(wipers.c PROPERTIES COMPILE_OPTIONS -frounding-math)
 endif()

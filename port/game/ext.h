@@ -8,8 +8,9 @@
  * `double`, the hardware's widest, and the libm calls are the double ones.
  * x86 results are unchanged; the handheld's draw may differ in the last bits
  * (a mask cell or a particle's place), which is what asks the eye
- * to check.  The rounding-mode calls (lrint, nearbyint) follow fesetround in
- * both, as the x87 follows its control word. */
+ * to check.  Native targets' rounding-mode calls (lrint, nearbyint) follow
+ * fesetround.  WebAssembly cannot change its floating-point rounding mode:
+ * its CHOP conversions in wipers.c are explicit instead. */
 #ifndef RALLY_GAME_EXT_H
 #define RALLY_GAME_EXT_H
 

@@ -4,7 +4,11 @@
 #include "wipers.h"
 #include "x87geom.h"
 
+#ifndef __EMSCRIPTEN__
 #include <fenv.h>
+#else
+#include "plat.h"
+#endif
 #include <math.h>
 #include <stdlib.h>
 #include <stdio.h>
@@ -256,6 +260,35 @@ static int32_t fist(ext x)
     return (int32_t)r;
 }
 
+static int32_t fist_chop(ext x)
+{
+#ifdef __EMSCRIPTEN__
+    return fist(trunc(x));
+#else
+    return fist(x);
+#endif
+}
+
+static ext frndint_chop(ext x)
+{
+#ifdef __EMSCRIPTEN__
+    return trunc(x);
+#else
+    return ext_rint(x);
+#endif
+}
+
+#ifdef __EMSCRIPTEN__
+static void yield_if_due(uint64_t *at)
+{
+    uint64_t now = plat_time_us();
+    if (now >= *at) {
+        plat_sleep_ms(0);
+        *at = plat_time_us() + 10000u;
+    }
+}
+#endif
+
 /* 0x004AD93A: the farthest pair of rest vertices that the same polygon
  * added; both loops run down and `JG` skips only a shorter pair, so the
  * LAST found of equals wins: [0x0082CF04] the inner loop's, [+4] the
@@ -296,12 +329,12 @@ static int trap(wscan *s, float ya, float yb, float l0, float r0, float l1,
     float dy = (float)((ext)yb - ya);
     float sl = (float)(((ext)l1 - l0) / dy);
     float sr = (float)(((ext)r1 - r0) / dy);
-    int32_t it = fist(ya);                                  /* FIST, chop */
+    int32_t it = fist_chop(ya);                             /* FIST, chop */
     float xl = (float)(((ext)s->kc[0] - ((ext)ya - (ext)it)) * sl + l0);
     float xr = (float)(((ext)s->kc[1] - ((ext)ya - (ext)it)) * sr + r0);
-    float row = (float)ext_rint((ext)ya);                 /* FRNDINT    */
+    float row = (float)frndint_chop((ext)ya);             /* FRNDINT under CHOP */
     for (;;) {
-        int32_t a = fist(row), b = fist(yb);
+        int32_t a = fist_chop(row), b = fist_chop(yb);
         float l, r;
         row = (float)((ext)row + s->kc[2]);
         if (!(a < b)) return 0;
@@ -309,8 +342,8 @@ static int trap(wscan *s, float ya, float yb, float l0, float r0, float l1,
         r = xr; xr = (float)((ext)xr + sr);
         if ((ext)l > (ext)r) { float t = l; l = r; r = t; }
         if (s->n == s->cap) return -1;
-        s->sp[s->n][0] = fist(l);
-        s->sp[s->n][1] = fist((ext)r - (ext)s->sp[s->n][0]);
+        s->sp[s->n][0] = fist_chop(l);
+        s->sp[s->n][1] = fist_chop((ext)r - (ext)s->sp[s->n][0]);
         s->n++;
     }
 }
@@ -338,7 +371,7 @@ static int scan_tri(wscan *s, wscan_tri *t, float p[3][2])
     if (trap(s, p[0][1], p[1][1], p[0][0], p[0][0], p[1][0], xm) != 0 ||
         trap(s, p[1][1], p[2][1], p[1][0], xm, p[2][0], p[2][0]) != 0)
         return -1;
-    t->y0 = fist(p[0][1]);
+    t->y0 = fist_chop(p[0][1]);
     t->rows = s->n - t->first;
     return 0;
 }
@@ -397,8 +430,14 @@ int wipers_masks_build(wipers *w, const ral_image *im, wiper_masks *mk,
     float     lo[2], qm[2], qd[2], kn[2];
     ext       kscale;
     const unsigned char *p;
-    int       b, k, j, mode = fegetround(), rc = -1;
+    int       b, k, j, rc = -1;
+#ifndef __EMSCRIPTEN__
+    int       mode = fegetround();
+#endif
     unsigned long draws = 0;
+#ifdef __EMSCRIPTEN__
+    uint64_t yield_at = plat_time_us() + 10000u;
+#endif
 
     memset(mk, 0, sizeof *mk);
     memset(&s, 0, sizeof s);
@@ -515,7 +554,9 @@ int wipers_masks_build(wipers *w, const ral_image *im, wiper_masks *mk,
         snprintf(err, errlen, "out of memory");
         goto out;
     }
+#ifndef __EMSCRIPTEN__
     fesetround(FE_TOWARDZERO);
+#endif
     for (b = 0; b < 2; b++)
         for (k = 0; k < mk->steps[b]; k++) {
             float t1[3][2], t2[3][2];
@@ -525,12 +566,16 @@ int wipers_masks_build(wipers *w, const ral_image *im, wiper_masks *mk,
             memcpy(t2[2], fl[b][k][0], 8);
             if (scan_tri(&s, &s.tri[b][2 * k], t1) != 0 ||
                 scan_tri(&s, &s.tri[b][2 * k + 1], t2) != 0) {
+#ifndef __EMSCRIPTEN__
                 fesetround(mode);
+#endif
                 snprintf(err, errlen, "blade %d step %d: the scan overran", b, k);
                 goto out;
             }
         }
+#ifndef __EMSCRIPTEN__
     fesetround(mode);
+#endif
     /* 0x004AE2DF: 0xFF, then each step's spans set to the step */
     for (b = 0; b < 2; b++) {
         uint8_t *m = mk->mask[b];
@@ -552,7 +597,9 @@ int wipers_masks_build(wipers *w, const ral_image *im, wiper_masks *mk,
     }
     /* 0x004AE36F per blade, under CHOP: every cell of a step's spans draws
      * 2 to 4 times (0x004AEBEF; DEC / JNS on the length: len cells) */
+#ifndef __EMSCRIPTEN__
     fesetround(FE_TOWARDZERO);
+#endif
     for (b = 0; b < 2; b++)
         for (k = 0; k < 2 * mk->steps[b]; k++) {
             const wscan_tri *t = &s.tri[b][k];
@@ -560,6 +607,9 @@ int wipers_masks_build(wipers *w, const ral_image *im, wiper_masks *mk,
             const float *q0 = fl[b][k / 2 + 1][0], *q1 = fl[b][k / 2 + 1][1];
             int r;
             for (r = 0; r < t->rows; r++) {
+#ifdef __EMSCRIPTEN__
+                if ((r & 15) == 0) yield_if_due(&yield_at);
+#endif
                 const int32_t *sp = s.sp[t->first + r];
                 int32_t cy = t->y0 + r, cx, e;
                 for (cx = sp[0], e = sp[1]; --e >= 0; cx++)
@@ -567,11 +617,17 @@ int wipers_masks_build(wipers *w, const ral_image *im, wiper_masks *mk,
                                              + half_draws(cx, cy, q0, q1, p0, p1, kn));
             }
         }
+#ifndef __EMSCRIPTEN__
     fesetround(mode);
+#endif
     {
         unsigned long i;
-        for (i = 0; i < draws; i++)
+        for (i = 0; i < draws; i++) {
             *gen = *gen * 0x9Du + 0x47u;
+#ifdef __EMSCRIPTEN__
+            if ((i & 65535u) == 0) yield_if_due(&yield_at);
+#endif
+        }
     }
     mk->draws = draws;
     mk->have = 1;

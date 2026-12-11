@@ -22,6 +22,11 @@ project(rally-port
         LANGUAGES C
         DESCRIPTION "Rally Championship (1999) reimplementation")
 
+option(RALLY_WEB "Build rally as a browser ES module with Emscripten" ${EMSCRIPTEN})
+if(RALLY_WEB AND NOT EMSCRIPTEN)
+  message(FATAL_ERROR "RALLY_WEB requires the Emscripten toolchain (use emcmake cmake)")
+endif()
+
 if(CMAKE_BINARY_DIR STREQUAL CMAKE_SOURCE_DIR)
   message(FATAL_ERROR
     "In-source builds are refused (nothing generates into the source tree).\n"
@@ -43,6 +48,9 @@ if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
   target_compile_options(rally_c_flags INTERFACE -Wall -Wextra -Wpedantic)
 elseif(MSVC)
   target_compile_options(rally_c_flags INTERFACE /W4)
+endif()
+if(RALLY_WEB)
+  target_compile_options(rally_c_flags INTERFACE -Werror)
 endif()
 
 # -O3 by default: the simulation gives bit-identical results at -O2 and -O3
