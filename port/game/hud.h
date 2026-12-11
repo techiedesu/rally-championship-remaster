@@ -210,11 +210,10 @@ void hud_map_frame(hud *h, const car_state *car, int32_t heading);
 /* Once per rendered frame, before hud_draw.  `rc` may be NULL. */
 void hud_frame(hud *h, const car_state *car, sim_race *rc, uint32_t slot);
 
-/* Draws over the scene.  `race_over`: FUN_004436C1 stopped the batch (the
- * port's "HOME: RACE AGAIN" prompt).  Sets the render state it needs; the
- * caller saves and restores around it (rally.c). */
-void hud_draw(hud *h, const sim_race *rc, uint32_t slot, int race_over,
-              int screen_w, int screen_h);
+/* Draws over the scene. The caller saves and restores render state.
+ * The optional finish_prompt is rendered once and cached until hud_free. */
+void hud_draw(hud *h, const sim_race *rc, uint32_t slot, const char *finish_prompt,
+              int screen_w, int screen_h, int content_w);
 
 void hud_free(hud *h);
 

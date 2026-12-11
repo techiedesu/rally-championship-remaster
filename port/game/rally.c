@@ -2728,21 +2728,24 @@ static void render(void)
      * exactly: objects inherit state across frames (section 6), and the HUD must not change the 3D picture.  RALLY_NO_HUD
      * leaves the DRAW out (the frame logic above still runs), which is how
      * that is checked. */
-    if ((draw_hud || draw_strip) && safe_w < G.w) ui_viewport(safe_w);
     if (draw_hud) {
         plat_gfx_saved saved;
         plat_gfx_state_save(&saved);
-        hud_draw(&G.hud, rep.have_race ? &rep.race : NULL, 0, G.race_over,
-                 G.w, G.h);
+        const char *prompt = G.race_over && !view_on
+                           ? (G.from_menu ? "ENTER / SPACE: RESULTS" : "HOME: RACE AGAIN   ESC: QUIT")
+                           : NULL;
+        hud_draw(&G.hud, rep.have_race ? &rep.race : NULL, 0, prompt,
+                 G.w, G.h, safe_w);
         plat_gfx_state_restore(&saved);
     }
     if (draw_strip) {
         plat_gfx_saved saved;
         plat_gfx_state_save(&saved);
+        if (safe_w < G.w) ui_viewport(safe_w);
         view_strip();
+        if (safe_w < G.w) ui_viewport(G.w);
         plat_gfx_state_restore(&saved);
     }
-    if ((draw_hud || draw_strip) && safe_w < G.w) ui_viewport(G.w);
     if (have_wfx) wfx_frame_end(&WX);      /* 0x004590B5's upload           */
     plat_video_scene_end();
     rt_mark(RT_HUD);

@@ -68,6 +68,7 @@ typedef struct {
     plat_tex tex;
     uint32_t alpha, rgb;
     int      w, h;                      /* the display                      */
+    int      x_offset;
 } pen;
 
 /* the HUD's triangles are collected here and sent as one draw per run
@@ -122,7 +123,7 @@ static void quad(const pen *pn, const float x[4], const float y[4],
     for (k = 0; k < 4; k++) {
         /* THE PORT'S HALF PIXEL (hud.h): Direct3D samples a pre-transformed
          * quad at pixel corners, GL at centres. */
-        q[k].sx  = (float)((double)x[k] * pn->w / 800.0) + 0.5f;
+        q[k].sx  = (float)((double)x[k] * pn->w / 800.0) + pn->x_offset + 0.5f;
         q[k].sy  = (float)((double)y[k] * pn->h / 600.0) + 0.5f;
         q[k].sz  = 0.01f;
         q[k].rhw = 1.0f;
@@ -135,11 +136,11 @@ static void quad(const pen *pn, const float x[4], const float y[4],
 }
 
 /* Corners in FUN_004CE7D0's order: (x0,y0) (x1,y0) (x1,y1) (x0,y1). */
-static void rect_uv(const pen *pn, int32_t x0, int32_t y0, int32_t x1,
-                    int32_t y1, float u0, float v0, float u1, float v1)
+static void rect_uv(const pen *pn, float x0, float y0, float x1,
+                    float y1, float u0, float v0, float u1, float v1)
 {
-    float x[4] = { (float)x0, (float)x1, (float)x1, (float)x0 };
-    float y[4] = { (float)y0, (float)y0, (float)y1, (float)y1 };
+    float x[4] = { x0, x1, x1, x0 };
+    float y[4] = { y0, y0, y1, y1 };
     float u[4] = { u0, u1, u1, u0 };
     float v[4] = { v0, v0, v1, v1 };
     quad(pn, x, y, u, v);
@@ -163,7 +164,7 @@ static void sprite(const hud *h, const pen *pn, int32_t i, int32_t x,
 /* FUN_004CE715, "untextured": every u = 0xF80000, every v = 0x80000 - one
  * point, (248, 8), of WHATEVER texture is bound, modulated by the colour.
  * x1/y1 exclusive, as the callers' INCs make them. */
-static void flat(const pen *pn, int32_t x0, int32_t y0, int32_t x1, int32_t y1)
+static void flat(const pen *pn, float x0, float y0, float x1, float y1)
 {
     rect_uv(pn, x0, y0, x1, y1, 248.0f / 256.0f, 8.0f / 256.0f,
             248.0f / 256.0f, 8.0f / 256.0f);
@@ -967,22 +968,6 @@ static int text_width(hud *h, gfx2d_surface *s, const char *str)
     return m.field_w;
 }
 
-/* THE PORT'S race-over prompt (hud.h): one line of JADE, centred in the
- * 180 x 12.5 texels its quad shows. */
-static void canvas_text(hud *h, gfx2d_surface *s, const char *str)
-{
-    int x;
-    gfx2d_clear(s, 0x00000000u);
-    if (!h->have_font || !*str) return;
-    x = (180 - text_width(h, s, str)) / 2;
-    h->shadow[0] = 0xFF000000u;
-    h->font.lut = h->shadow;
-    gfx2d_text(s, &h->font, str, x + 1, 3);
-    h->ink[0] = 0xFFFFFFFFu;
-    h->font.lut = h->ink;
-    gfx2d_text(s, &h->font, str, x, 2);
-}
-
 /* the replay viewer's strip text - the race-over prompt's font, a
  * shadowed line at (x, y) on a caller's surface, and its width.  Draws nothing
  * when the font would not load (hud_init says so). */
@@ -1206,28 +1191,30 @@ static void ladder(int32_t v, int32_t base, int32_t d[6])
 
 /* FUN_004CCF86, the progress bar.  All of it through FUN_004CE715 on
  * texture 0xC0. */
-static void progress_bar(const hud *h, pen *pn)
+static void progress_bar(const hud *h, pen *pn, int extra)
 {
     const hud_block *b = &h->b;
     int32_t i, n = b->sections;
     float prev = 0.0f, cum = 0.0f;
+    /* Cancel the HUD's half-pixel bias at the framebuffer's top edge. */
+    float top = -300.0f / pn->h;
 
     pn->alpha = 0xE0;
     pn->rgb = 0x212463;
-    flat(pn, 0, 0, 0x89, 0x20);
-    flat(pn, 0x2AF, 0, 0x320, 0x20);
-    flat(pn, 0x89, 0, 0x2AF, 3);
-    flat(pn, 0x89, 0x1D, 0x2AF, 0x20);
+    flat(pn, 0, top, 0x89, 0x20);
+    flat(pn, 0x2AF + extra, top, 0x320 + extra, 0x20);
+    flat(pn, 0x89, top, 0x2AF + extra, 3);
+    flat(pn, 0x89, 0x1D, 0x2AF + extra, 0x20);
     pn->rgb = 0;
-    flat(pn, 0, 0x1F, 0x320, 0x20);
-    if (n == 0) return;
+    flat(pn, 0, 0x1F, 0x320 + extra, 0x20);
+    if (!(b->total > 0.0f)) return;
     for (i = 0; i < n && i < HUD_SECTIONS; i++) {
         uint32_t col = bar_colour(b->state[i]);
         int32_t ea, eb;
         cum = cum + b->len[i];
         if (n - i == 1) cum = b->total;
-        ea = fistp(553.0 * (double)prev / (double)b->total) + 0x89;
-        eb = fistp(553.0 * (double)cum / (double)b->total) + 0x86;
+        ea = fistp((553.0 + extra) * (double)prev / (double)b->total) + 0x89;
+        eb = fistp((553.0 + extra) * (double)cum / (double)b->total) + 0x86;
         pn->alpha = 0xE0;
         pn->rgb = 0;
         flat(pn, ea, 3, eb, 4);
@@ -1350,7 +1337,7 @@ static void map_disc(const hud *h, const pen *pn)
         u = (s2 * 62.0 * 0.75 + 48.0 + h->map_x) / 128.0;
         v = (-c2 * 62.0 * 0.75 + 48.0 + h->map_y) / 128.0;
         /* FUN_004CE912's scale, and THE PORT'S HALF PIXEL (quad, above) */
-        q[k].sx  = (float)(x * pn->w / 800.0) + 0.5f;
+        q[k].sx  = (float)(x * pn->w / 800.0) + pn->x_offset + 0.5f;
         q[k].sy  = (float)(y * pn->h / 600.0) + 0.5f;
         q[k].sz  = 0.01f;
         q[k].rhw = 1.0f;
@@ -1363,25 +1350,29 @@ static void map_disc(const hud *h, const pen *pn)
 }
 
 static void layout0(const hud *h, const sim_race *rc, uint32_t slot, int sw,
-                    int shh)
+                    int shh, int extra_w)
 {
     static const int32_t xb[8] = { 20, 34, 47, 54, 68, 81, 88, 102 };
     static const int32_t xa[8] = { 701, 715, 728, 735, 749, 762, 769, 783 };
     const hud_block *b = &h->b;
     int32_t f = b->flags, dy = b->panel ? 0 : 32, d[6], i;
+    int extra = (int)(((int64_t)extra_w * 800 + sw - 1) / sw);
     pen pn;
 
     pn.w = sw;
     pn.h = shh;
     pn.alpha = 0xE0;
     pn.rgb = 0xFFFFFF;
+    pn.x_offset = extra_w;
     /* 0x10: the map disc (FUN_004CE0FC) from 0xC6 - */
     if ((f & 0x10) && h->have_map && h->tex_map) {
         pn.tex = h->tex_map;
         map_disc(h, &pn);
     }
+    pn.x_offset = 0;
     pn.tex = h->tex_c0;
-    if (f & 0x40) progress_bar(h, &pn);
+    if (f & 0x40) progress_bar(h, &pn, extra);
+    pn.x_offset = extra_w / 2;
     pn.rgb = 0xFFFFFF;
     pn.alpha = 0xFF;
     /* 0x08: the rear-view mirror's outline, FUN_004CDF6C -> FUN_004CDE5B
@@ -1407,6 +1398,7 @@ static void layout0(const hud *h, const sim_race *rc, uint32_t slot, int sw,
     pn.rgb = 0xFFFFFF;
     pn.alpha = 0xFF;
     pn.tex = h->tex_c1;
+    pn.x_offset = 0;
     if (f & 0x20) {
         sprite(h, &pn, 0x49, 9, 533);
         sprite(h, &pn, b->gear + 0x41, 17, 541);
@@ -1414,13 +1406,17 @@ static void layout0(const hud *h, const sim_race *rc, uint32_t slot, int sw,
     pn.tex = b->dial2 ? h->tex_c2 : h->tex_c0;
     if (f & 0x01) sprite(h, &pn, b->dial2 ? 0x60 : 0x5E, 33, 440);
     pn.tex = h->tex_c0;
+    pn.x_offset = extra_w;
     if (f & 0x10) sprite(h, &pn, 0x5F, 642, 440);
+    pn.x_offset = 0;
     if (f & 0x40) {
         /* FUN_004CCAAB: the marker, colour [0x008DD980] */
         pn.rgb = 0xFFFFFF;
-        sprite(h, &pn, 0x5C,
-               fistp((double)b->done / (double)b->total * 550.0 + 119.0), 0);
+        double progress = b->total > 0.0f ? (double)b->done / (double)b->total : 0.0;
+        progress = fmin(1.0, fmax(0.0, progress));
+        sprite(h, &pn, 0x5C, fistp(progress * (550.0 + extra) + 119.0), 0);
     }
+    pn.x_offset = extra_w / 2;
     pn.rgb = 0xFFFFFF;
     if (f & 0x80) {
         /* FUN_004CC42B: up to four arrows in 64-px cells from +0xB4 */
@@ -1433,13 +1429,16 @@ static void layout0(const hud *h, const sim_race *rc, uint32_t slot, int sw,
         }
     }
     pn.tex = h->tex_c1;
+    pn.x_offset = 0;
     if (f & 0x01) needle(h, &pn);
     if (f & 0x40) {
         if (b->make_behind != -1)
             gap_panel(h, &pn, b->make_behind, b->gap_behind, 76, xb);
+        pn.x_offset = extra_w;
         if (b->make_ahead != -1)
             gap_panel(h, &pn, b->make_ahead, b->gap_ahead, 760, xa);
     }
+    pn.x_offset = 0;
     if (f & 0x02) {
         if (b->position != -1) {
             ladder(b->position, 0x02, d);
@@ -1508,20 +1507,22 @@ static void banner(const hud *h, const sim_race *rc, uint32_t slot, pen *pn)
  * texels), v 150..200 and 200..250 in 1/256ths (25 rows) - as 68 x 15 quads
  * at (4, 2) and (692, 2) (0x2B4), alpha 0xFF, colour -1: each 120 x 25 band
  * is shown at 68 x 15, so the text is minified by 0.57 / 0.6. */
-static void labels(const hud *h, pen *pn)
+static void labels(const hud *h, pen pn, int extra_w)
 {
     if (!(h->b.flags & 0x40) || !h->tex_banner) return;
-    pn->tex = h->tex_banner;
-    pn->alpha = 0xFF;
-    pn->rgb = 0xFFFFFF;
-    rect_uv(pn, 4, 2, 4 + 0x44, 2 + 15, 8.0f / 256.0f, 150.0f / 256.0f,
+    pn.tex = h->tex_banner;
+    pn.alpha = 0xFF;
+    pn.rgb = 0xFFFFFF;
+    pn.x_offset = 0;
+    rect_uv(&pn, 4, 2, 4 + 0x44, 2 + 15, 8.0f / 256.0f, 150.0f / 256.0f,
             248.0f / 256.0f, 200.0f / 256.0f);
-    rect_uv(pn, 0x2B4, 2, 0x2B4 + 0x44, 2 + 15, 8.0f / 256.0f,
+    pn.x_offset = extra_w;
+    rect_uv(&pn, 0x2B4, 2, 0x2B4 + 0x44, 2 + 15, 8.0f / 256.0f,
             200.0f / 256.0f, 248.0f / 256.0f, 250.0f / 256.0f);
 }
 
-void hud_draw(hud *h, const sim_race *rc, uint32_t slot, int race_over,
-              int screen_w, int screen_h)
+void hud_draw(hud *h, const sim_race *rc, uint32_t slot, const char *finish_prompt,
+              int screen_w, int screen_h, int content_w)
 {
     pen pn;
     if (!h->have) return;
@@ -1542,25 +1543,28 @@ void hud_draw(hud *h, const sim_race *rc, uint32_t slot, int race_over,
     plat_gfx_set_state(PLAT_RS_TEXADDRESS, 3u);
     plat_gfx_set_state(PLAT_RS_TEXMAG, 2u);
     plat_gfx_set_state(PLAT_RS_TEXMIN, 2u);
-    layout0(h, rc, slot, screen_w, screen_h);
-    pn.w = screen_w;
+    layout0(h, rc, slot, content_w, screen_h, screen_w - content_w);
+    pn.w = content_w;
     pn.h = screen_h;
+    pn.x_offset = (screen_w - content_w) / 2;
     banner(h, rc, slot, &pn);
-    labels(h, &pn);
+    labels(h, pn, screen_w - content_w);
     hud_flush();
     /* THE PORT'S, not the original's (hud.h): the original goes to its
      * results screen. */
-    if (race_over && h->have_font) {
+    if (finish_prompt && h->have_font) {
         if (!h->tex_prompt) {
-            canvas_text(h, &h->s2, "HOME: RACE AGAIN   ESC: QUIT");
-            upload_canvas(&h->tex_prompt, h->canvas2, 256, 16);
+            gfx2d_clear(&h->s2, 0x00000000u);
+            hud_text(h, &h->s2, finish_prompt,
+                     (h->s2.w - hud_text_width(h, &h->s2, finish_prompt)) / 2, 2);
+            upload_canvas(&h->tex_prompt, h->canvas2, h->s2.w, h->s2.h);
         }
         pn.tex = h->tex_prompt;
         pn.alpha = 0xFF;
         pn.rgb = 0xFFFFFF;
-        rect_uv(&pn, 220, (h->b.panel ? 128 : 96) + 32, 580,
-                (h->b.panel ? 128 : 96) + 57, 0.0f, 0.0f,
-                180.0f / 256.0f, 12.5f / 16.0f);
+        rect_uv(&pn, 400 - h->s2.w, (h->b.panel ? 128 : 96) + 32,
+                400 + h->s2.w, (h->b.panel ? 128 : 96) + 32 + 2 * h->s2.h,
+                0.0f, 0.0f, 1.0f, 1.0f);
         hud_flush();
     }
 }
