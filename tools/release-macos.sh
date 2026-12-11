@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 # release-macos.sh - build and pack the macOS release.  Run ON a Mac:
 # Apple's SDK cannot be used from Linux, so release.sh cannot make this one.
 #
@@ -14,15 +14,23 @@
 # Rosetta 2).  arm64 is NOT a release yet: Apple arm64 has no 80-bit long double, so its
 # physics may differ from x86.  The tarball's macOS floor is Homebrew SDL2's
 # (printed).  Keep this file LF-only.
-set -eu
+set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 REPO=$(cd "$HERE/.." && pwd)
-VER=""; ARCH="x86_64"; OUT=""
+VER=""
+ARCH="x86_64"
+OUT=""
 while [ $# -gt 0 ]; do
   case "$1" in
-    --version) VER=$2; shift ;;
-    --arch)    ARCH=$2; shift ;;
-    --out)     OUT=$2; shift ;;
+    --version|--arch|--out)
+      [ "$#" -ge 2 ] && [ -n "$2" ] && [[ $2 != --* ]] || { echo "release-macos: $1 requires a value" >&2; exit 2; }
+      case "$1" in
+        --version) VER=$2 ;;
+        --arch) ARCH=$2 ;;
+        --out) OUT=$2 ;;
+      esac
+      shift
+      ;;
     -h|--help) sed -n '2,16p' "$0"; exit 0 ;;
     *) echo "release-macos: unknown option $1 (see --help)"; exit 2 ;;
   esac
@@ -53,9 +61,14 @@ mkdir -p "$ST/lib" "$ST/licenses"
 cp "$B/game/rally" "$ST/"
 
 # Bundle SDL2 and point the binary at the copy beside it.
-SDLREF=$(otool -L "$ST/rally" | awk '/libSDL2-2\.0\.0\.dylib/ {print $1}')
+SDLREF=$(otool -L "$ST/rally" | awk '/^[[:space:]].*\/libSDL2-2\.0\.0\.dylib[[:space:]]+\(/ { sub(/^[[:space:]]+/, ""); sub(/[[:space:]]+\(.*$/, ""); print }')
 [ -n "$SDLREF" ] || { echo "release-macos: rally does not link libSDL2-2.0.0.dylib"; exit 1; }
-SDLREAL=$(python3 -c 'import os,sys; print(os.path.realpath(sys.argv[1]))' "$SDLREF")
+SDL_PREFIX=$(brew --prefix sdl2)
+case "$SDLREF" in
+  /*) SDLREAL=$SDLREF ;;
+  @rpath/*) SDLREAL="$SDL_PREFIX/lib/${SDLREF#@rpath/}" ;;
+  *) echo "release-macos: unsupported SDL2 install name: $SDLREF" >&2; exit 1 ;;
+esac
 cp "$SDLREAL" "$ST/lib/libSDL2-2.0.0.dylib"
 chmod 644 "$ST/lib/libSDL2-2.0.0.dylib"
 install_name_tool -id "@executable_path/lib/libSDL2-2.0.0.dylib" "$ST/lib/libSDL2-2.0.0.dylib"
@@ -66,17 +79,34 @@ if otool -L "$ST/rally" "$ST/lib/libSDL2-2.0.0.dylib" | grep -E '/(usr/local|opt
   echo "release-macos: a Homebrew path is still referenced (above)"; exit 1
 fi
 
-( find overrides -type f ! -name '*.orig.png' ) | while read -r f; do mkdir -p "$ST/$(dirname "$f")"; cp "$f" "$ST/$f"; done
+find overrides -type f ! -name '*.orig.png' -print0 | while IFS= read -r -d '' f; do
+  mkdir -p "$ST/$(dirname "$f")"
+  cp "$f" "$ST/$f"
+done
 cp LICENSE.md                         "$ST/licenses/LICENSE-rally-championship-remaster.md"
 cp overrides/LICENSE                  "$ST/licenses/LICENSE-overrides.txt"
 cp port/third_party/miniaudio/LICENSE "$ST/licenses/LICENSE-miniaudio.txt"
 sed -n '/^This software is available under 2 licenses/,$p' port/third_party/stb/stb_image.h > "$ST/licenses/LICENSE-stb_image.txt"
 cp port/third_party/pl_mpeg/LICENSE     "$ST/licenses/LICENSE-pl_mpeg.txt"
-SDLLIC=$(find "$(brew --prefix sdl2)/" -maxdepth 1 \( -name 'LICENSE*' -o -name 'COPYING*' \) | head -1)
-[ -n "$SDLLIC" ] || { echo "release-macos: SDL2's licence not found under $(brew --prefix sdl2)"; exit 1; }
+SDLLIC=""
+for f in "$SDL_PREFIX"/LICENSE* "$SDL_PREFIX"/COPYING*; do
+  if [ -f "$f" ]; then
+    SDLLIC=$f
+    break
+  fi
+done
+[ -n "$SDLLIC" ] || { echo "release-macos: SDL2's licence not found under $SDL_PREFIX"; exit 1; }
 cp "$SDLLIC" "$ST/licenses/LICENSE-SDL2.txt"
 
-MINOS=$(otool -l "$ST/rally" "$ST/lib/libSDL2-2.0.0.dylib" | awk '/minos/ {print $2}' | sort -V | tail -1)
+MINOS=$(otool -l "$ST/rally" "$ST/lib/libSDL2-2.0.0.dylib" | awk '
+  $1 == "cmd" { legacy = ($2 == "LC_VERSION_MIN_MACOSX") }
+  $1 == "minos" || (legacy && $1 == "version") {
+    split($2, v, ".")
+    key = sprintf("%06d%06d%06d", v[1], v[2], v[3])
+    if (best == "" || "v" key > "v" best) { best = key; version = $2 }
+  }
+  END { if (version == "") exit 1; print version }
+') || { echo "release-macos: minimum macOS version not found" >&2; exit 1; }
 cat > "$ST/README.txt" <<EOF
 Rally Championship Remaster $VER - macOS ($ARCH), macOS $MINOS or later
 $( [ "$ARCH" = x86_64 ] && echo "Intel Macs, and Apple Silicon Macs through Rosetta 2." )

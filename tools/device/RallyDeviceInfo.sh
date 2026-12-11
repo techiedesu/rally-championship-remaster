@@ -37,9 +37,12 @@ done
 echo "controlfolder=${controlfolder:-NOT FOUND}"
 if [ -n "${controlfolder:-}" ]; then
     (
-        # shellcheck disable=SC1091
+        # shellcheck source=/dev/null
         source "$controlfolder/control.txt" >/dev/null 2>&1
-        [ -f "$controlfolder/mod_${CFW_NAME}.txt" ] && source "$controlfolder/mod_${CFW_NAME}.txt" >/dev/null 2>&1
+        if [ -f "$controlfolder/mod_${CFW_NAME}.txt" ]; then
+            # shellcheck source=/dev/null
+            source "$controlfolder/mod_${CFW_NAME}.txt" >/dev/null 2>&1
+        fi
         get_controls >/dev/null 2>&1
         for v in CFW_NAME CFW_VERSION DEVICE_NAME DEVICE_ARCH DEVICE_CPU DEVICE_RAM \
                  DISPLAY_WIDTH DISPLAY_HEIGHT DISPLAY_ORIENTATION ASPECT_X ASPECT_Y \

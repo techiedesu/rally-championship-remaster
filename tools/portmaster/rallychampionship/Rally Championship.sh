@@ -28,15 +28,19 @@ else
   controlfolder="/roms/ports/PortMaster"
 fi
 
-source $controlfolder/control.txt
-[ -f "${controlfolder}/mod_${CFW_NAME}.txt" ] && source "${controlfolder}/mod_${CFW_NAME}.txt"
+# shellcheck source=/dev/null
+source "$controlfolder/control.txt" || exit 1
+if [ -f "$controlfolder/mod_${CFW_NAME}.txt" ]; then
+  # shellcheck source=/dev/null
+  source "$controlfolder/mod_${CFW_NAME}.txt"
+fi
 
 get_controls
 
-GAMEDIR="/$directory/ports/rallychampionship"
+GAMEDIR="/${directory:?PortMaster did not set the ports directory}/ports/rallychampionship"
 cd "$GAMEDIR" || exit 1
 
-> "$GAMEDIR/log.txt" && exec > >(tee "$GAMEDIR/log.txt") 2>&1
+: > "$GAMEDIR/log.txt" && exec > >(tee "$GAMEDIR/log.txt") 2>&1
 
 echo "Rally Championship Remaster  $(date)"
 echo "CFW_NAME=${CFW_NAME:-}  DEVICE_NAME=${DEVICE_NAME:-}  display=${DISPLAY_WIDTH:-?}x${DISPLAY_HEIGHT:-?}"
@@ -61,7 +65,7 @@ if [ "$have_exe" -eq 0 ] || [ "$have_files" -eq 0 ]; then
   exit 1
 fi
 
-export SDL_GAMECONTROLLERCONFIG="$sdl_controllerconfig"
+export SDL_GAMECONTROLLERCONFIG="${sdl_controllerconfig:-}"
 export LD_LIBRARY_PATH="$GAMEDIR/libs.${DEVICE_ARCH}:$LD_LIBRARY_PATH"
 
 # The render size.  The game's own 800x600 by default, not a 640x480 panel's:
