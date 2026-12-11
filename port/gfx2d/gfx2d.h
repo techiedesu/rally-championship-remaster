@@ -178,7 +178,7 @@ int gfx2d_text(gfx2d_surface *surf, gfx2d_font *f, const char *str,
  * quad through plat.h.  `screen_w`/`screen_h` are the destination in the
  * shim's top-down screen space.  Call between plat_video_frame_begin and
  * plat_video_present. */
-void gfx2d_present(const gfx2d_surface *s, int screen_w, int screen_h);
+void gfx2d_present(const gfx2d_surface *s, int screen_w, int screen_h, int content_w);
 void gfx2d_present_release(void);   /* drops the texture the above created */
 
 /* the same quad, ALPHA-BLENDED (SRCALPHA / INVSRCALPHA) over what is

@@ -507,19 +507,27 @@ static void f482F5F(vm *v)
     zero_run(v, P, 0x24C, 0x268);
 }
 
-/* 0x0046D48A: the two lists of pointers (0x70C0D2, 0x70C19E; each ended by a -1)
- * copied by value - the dword each points at - to 0x707BCC / 0x707C6C, both
- * of forty words filled with -1 first */
-static void list_values(vm *v, uint32_t list, uint32_t out)
+static const struct { uint32_t ids, ptrs, saved, slots; } car_lists[] = {
+    { 0x707BCCu, 0x70C0D2u, 40, 30 },
+    { 0x707C6Cu, 0x70C19Eu, 20, 20 }
+};
+
+void fel_pack_car_lists(vm *v)
 {
-    uint32_t k;
-    for (k = 0; k < 0x28; k++) W(out + 4u * k, 0xFFFFFFFFu);
-    for (; R(list) != 0xFFFFFFFFu; list += 4, out += 4) W(out, R(R(list)));
+    size_t i;
+    for (i = 0; i < sizeof car_lists / sizeof car_lists[0]; i++) {
+        uint32_t n = 0, ptr;
+        for (; n + 1 < car_lists[i].slots; n++) {
+            ptr = R(car_lists[i].ptrs + 4u * n);
+            if (ptr == UINT32_MAX) break;
+            W(car_lists[i].ids + 4u * n, R(ptr));
+        }
+        for (; n < car_lists[i].saved; n++)
+            W(car_lists[i].ids + 4u * n, UINT32_MAX);
+    }
 }
 
-/* 0x00482BF1: the list at 0x70C19E closes up over the entry [0x7082FC] (every
- * later one a place down, the -1 that ended it too), then the values are
- * rebuilt (0x0046D48A) */
+/* 0x00482BF1: the bonus list closes up over the selected entry. */
 static void f482BF1(vm *v)
 {
     uint32_t s = 0x0070C19Eu + 4u * R(0x007082FC), d = s + 4;
@@ -528,8 +536,6 @@ static void f482BF1(vm *v)
         d += 4;
         s += 4;
     } while (R(s) != 0xFFFFFFFFu);
-    list_values(v, 0x0070C0D2u, 0x00707BCCu);
-    list_values(v, 0x0070C19Eu, 0x00707C6Cu);
 }
 
 /* 0x00464A01: 31 bytes zeroed at EDI (the callers' pointer) */
@@ -1277,17 +1283,20 @@ static void alloc_tables(vm *v)
     }
 }
 
-/* 0x0046D4F1: the two id lists (0x707BCC, 0x707C6C, to a -1) as their records'
- * pointers (0x708E0C) at 0x70C0D2 / 0x70C19E, after 30 and 20 -1s */
+/* Older port saves can have zero-filled IDs in place of terminated lists. */
 static void id_lists(vm *v)
 {
-    uint32_t i, p, q;
-    for (i = 0; i < 0x1E; i++) W(0x0070C0D2 + 4 * i, 0xFFFFFFFFu);
-    for (i = 0; i < 0x14; i++) W(0x0070C19E + 4 * i, 0xFFFFFFFFu);
-    for (p = 0x00707BCC, q = 0x0070C0D2; R(p) != 0xFFFFFFFFu; p += 4, q += 4)
-        W(q, R(0x00708E0C + 4 * R(p)));
-    for (p = 0x00707C6C, q = 0x0070C19E; R(p) != 0xFFFFFFFFu; p += 4, q += 4)
-        W(q, R(0x00708E0C + 4 * R(p)));
+    size_t i;
+    for (i = 0; i < sizeof car_lists / sizeof car_lists[0]; i++) {
+        uint32_t n = 0, j, ids = car_lists[i].ids, ptrs = car_lists[i].ptrs;
+        for (; n < car_lists[i].slots && R(ids + 4u * n) < 24u; n++) {}
+        if (n == car_lists[i].slots || R(ids + 4u * n) != UINT32_MAX)
+            continue;
+        for (j = 0; j < n; j++)
+            W(ptrs + 4u * j, R(0x708E0Cu + 4u * R(ids + 4u * j)));
+        for (; j < car_lists[i].slots; j++)
+            W(ptrs + 4u * j, UINT32_MAX);
+    }
 }
 
 /* 0x004A6696: var\ral.dat (0x523100) into 0x8E8550, "R5CI" version 0x50004,

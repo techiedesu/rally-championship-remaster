@@ -119,7 +119,7 @@ itself. The most useful options:
 |---|---|
 | `--assets DIR` | the folder holding `RAL.EXE`, `files/` and `var/` (default: `$RALLY_ASSETS`, then the executable's folder, then `.`) |
 | `--windowed`, `--fullscreen` | start in a window, or fullscreen; Alt+Enter switches |
-| `--window WxH` | the game's resolution (default 800x600) |
+| `--window WxH` | the game's resolution (default 800x600). Wider resolutions, such as `1920x1080`, show more of the race to either side without stretching the menus or HUD. |
 | `--no-vsync` | don't pace the frame rate to the display |
 | `--nomusic`, `--nosound` | no music; no sound at all |
 | `--no-save` | don't write anything to `var/` (for testing) |

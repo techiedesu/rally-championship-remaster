@@ -1721,16 +1721,6 @@ static int is_user_path(const char *p)
     return !b[i];
 }
 
-/* Each directory of `path` below the user directory, made. */
-static void make_dirs(const fe *f, const char *path)
-{
-    char d[1100];
-    size_t i, from = f->fs.user[0] ? strlen(f->fs.user) + 1 : 0;
-    snprintf(d, sizeof d, "%s", path);
-    for (i = from; d[i]; i++)
-        if (d[i] == '/') { d[i] = 0; plat_dir_create(d); d[i] = '/'; }
-}
-
 /* 0x00402BCD: EAX the game's path, EBX the mode (the table 0x004DB6D2: 0
  * read an existing file, 1 write a new one over any old, 2 write only a new
  * one, 3 both) -> EAX the handle, CF = failure (CreateFileA's -1). */
@@ -1752,7 +1742,7 @@ static void vh_fopen(vm *v, uint32_t r[8], void *ud)
         }
     } else if (k < 4 && (mode == 1 || mode == 2) && user && f->writes) {
         vfs_resolve_dir(&f->fs, name, path, sizeof path);
-        make_dirs(f, path);
+        vfs_make_parent_dirs(path);
         if (!(mode == 2 && plat_file_exists(path))) h = plat_file_open(path, 1);
         if (!h) fprintf(stderr, "frontend: cannot write %s\n", path);
     } else if (k < 4 && mode != 0 && user && !f->writes && !f->said_nowrite) {
@@ -3164,7 +3154,7 @@ static void rpl_save(fe *f, int32_t slot)
     }
     snprintf(name, sizeof name, "savedata\\replay\\replay%02d", (int)slot);
     vfs_resolve_dir(&f->fs, name, dst, sizeof dst);
-    make_dirs(f, dst);
+    vfs_make_parent_dirs(dst);
     for (k = 0; k < 32; k++) tag[k] = vm_rd8(f->vm, 0x0052245Cu + 0x20u * (uint32_t)slot + k);
     if (rplrec_resave(src, dst, tag, lt ? rplrec_stamp(lt->tm_year + 1900, lt->tm_mon + 1, lt->tm_mday,
                                                          lt->tm_hour, lt->tm_min) : 0) == 0)

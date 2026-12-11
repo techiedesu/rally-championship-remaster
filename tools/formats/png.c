@@ -271,10 +271,12 @@ int png_decode(const void *buf, size_t len, uint32_t *out, size_t outcap,
                unsigned *pw, unsigned *ph, char *err, size_t errlen)
 {
     const uint8_t *b = (const uint8_t *)buf;
+    const uint8_t *trns = NULL;
     size_t p = 8, idat_len = 0;
     uint8_t *idat = NULL;
     unsigned w = 0, h = 0, depth = 0, ctype = 0, inter = 0, bpp, x, y;
     uint32_t pal[256];
+    uint32_t trns_len = 0, transparent = UINT32_MAX;
     int have_ihdr = 0, have_iend = 0, rc = 1;
     inflater s;
     size_t stride;
@@ -306,6 +308,9 @@ int png_decode(const void *buf, size_t len, uint32_t *out, size_t outcap,
             for (x = 0; x < n / 3 && x < 256; x++)
                 pal[x] = 0xff000000u | ((uint32_t)data[3 * x] << 16) |
                          ((uint32_t)data[3 * x + 1] << 8) | data[3 * x + 2];
+        } else if (!memcmp(type, "tRNS", 4)) {
+            trns = data;
+            trns_len = n;
         } else if (!memcmp(type, "IDAT", 4)) {
             uint8_t *q = (uint8_t *)realloc(idat, idat_len + n + 1);
             if (!q) { perr(err, errlen, "out of memory"); goto out; }
@@ -326,6 +331,14 @@ int png_decode(const void *buf, size_t len, uint32_t *out, size_t outcap,
         perr(err, errlen, "unsupported: depth %u, colour type %u, interlace %u",
              depth, ctype, inter);
         goto out;
+    }
+    if (ctype == 3 && trns_len <= 256) {
+        for (x = 0; x < trns_len; x++)
+            pal[x] = (pal[x] & 0xFFFFFFu) | ((uint32_t)trns[x] << 24);
+    } else if (ctype == 0 && trns_len == 2 && !trns[0]) {
+        transparent = (uint32_t)trns[1] * 0x010101u;
+    } else if (ctype == 2 && trns_len == 6 && !trns[0] && !trns[2] && !trns[4]) {
+        transparent = ((uint32_t)trns[1] << 16) | ((uint32_t)trns[3] << 8) | trns[5];
     }
     if ((size_t)w * h > outcap) {
         perr(err, errlen, "output holds %lu of %lu pixels",
@@ -389,10 +402,15 @@ int png_decode(const void *buf, size_t len, uint32_t *out, size_t outcap,
         for (x = 0; x < w; x++) {
             const uint8_t *q = cur + (size_t)x * bpp;
             uint32_t v;
-            if (ctype == 2)      v = 0xff000000u | ((uint32_t)q[0] << 16) | ((uint32_t)q[1] << 8) | q[2];
-            else if (ctype == 6) v = ((uint32_t)q[3] << 24) | ((uint32_t)q[0] << 16) | ((uint32_t)q[1] << 8) | q[2];
-            else if (ctype == 3) v = pal[q[0]];
-            else                 v = 0xff000000u | ((uint32_t)q[0] * 0x010101u);
+            if (ctype == 6) {
+                v = ((uint32_t)q[3] << 24) | ((uint32_t)q[0] << 16) | ((uint32_t)q[1] << 8) | q[2];
+            } else if (ctype == 3) {
+                v = pal[q[0]];
+            } else {
+                v = ctype == 2 ? ((uint32_t)q[0] << 16) | ((uint32_t)q[1] << 8) | q[2]
+                              : (uint32_t)q[0] * 0x010101u;
+                if (v != transparent) v |= 0xff000000u;
+            }
             out[(size_t)y * w + x] = v;
         }
         memcpy(prev, cur, stride);

@@ -64,8 +64,8 @@ means nobody has checked yet, not "probably fine".
 
 The other aarch64 rows use the same binary as the RG40XX-H and should work if
 the device has SDL2, an OpenGL ES 2 driver and glibc 2.29 or newer, but that is
-a guess until someone confirms it. Screens that are not 4:3 show the game with
-black bars at the sides for now.
+a guess until someone confirms it. For widescreen races, set `--window` to
+a wide resolution. Menus and the HUD keep their 4:3 proportions.
 
 Known issues: On the handheld the analogue throttle and brake act as on/off
 buttons, because Knulli accurately reports the triggers as buttons.

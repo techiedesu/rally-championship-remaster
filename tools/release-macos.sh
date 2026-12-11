@@ -34,6 +34,7 @@ case "$ARCH" in x86_64|arm64) ;; *) echo "release-macos: --arch x86_64 or arm64"
 [ "$(uname -m)" = "$ARCH" ] || { echo "release-macos: this Mac is $(uname -m), not $ARCH (build on the matching Mac)"; exit 2; }
 pkg-config --exists sdl2 || { echo "release-macos: no SDL2 (brew install sdl2 pkg-config)"; exit 2; }
 OUT=${OUT:-$REPO/dist/$VER}
+[[ $OUT == /* ]] || OUT=$PWD/$OUT
 mkdir -p "$OUT"
 cd "$REPO"
 
@@ -45,8 +46,10 @@ cmake --build "$B" >> "$OUT/$(basename "$B").log" 2>&1 \
 echo "release-macos: built $B ($(grep -c 'warning:' "$OUT/$(basename "$B").log" || true) warnings)"
 
 NAME="rally-$VER-macos-$ARCH"
-ST="$OUT/stage-macos/$NAME"
-rm -rf "$OUT/stage-macos"; mkdir -p "$ST/lib" "$ST/licenses"
+STAGE=$(mktemp -d "$OUT/.rally-release-macos.XXXXXX")
+trap 'rm -rf "$STAGE"' EXIT
+ST="$STAGE/$NAME"
+mkdir -p "$ST/lib" "$ST/licenses"
 cp "$B/game/rally" "$ST/"
 
 # Bundle SDL2 and point the binary at the copy beside it.
@@ -92,8 +95,8 @@ next to rally has the details: please attach it to an issue at
 https://github.com/novocast/rally-championship-remaster/issues
 EOF
 find "$ST" -type f -exec chmod 644 {} +; chmod 755 "$ST/rally"
-tar -C "$OUT/stage-macos" -czf "$OUT/$NAME.tar.gz" "$NAME"
-rm -rf "$OUT/stage-macos"
+tar -C "$STAGE" -czf "$STAGE/$NAME.tar.gz" "$NAME"
+mv "$STAGE/$NAME.tar.gz" "$OUT/"
 ( cd "$OUT" && shasum -a 256 rally-*-macos-*.tar.gz > SHA256SUMS-macos.txt )
 echo "release-macos: $OUT/$NAME.tar.gz (macOS $MINOS or later)"
 cat "$OUT/SHA256SUMS-macos.txt"

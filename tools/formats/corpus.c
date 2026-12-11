@@ -32,11 +32,11 @@ static int push(corpus_list *l, size_t *cap, char *p)
     return 0;
 }
 
-static int walk(const char *dir, const char *ext, corpus_list *l, size_t *cap)
+static int walk(const char *dir, const char *ext, corpus_list *l, size_t *cap, int required)
 {
     DIR *d = opendir(dir);
     struct dirent *e;
-    if (!d) return 0;   /* an unreadable directory contributes nothing */
+    if (!d) return required ? -1 : 0;
     while ((e = readdir(d)) != NULL) {
         char *full;
         struct stat st;
@@ -48,7 +48,7 @@ static int walk(const char *dir, const char *ext, corpus_list *l, size_t *cap)
         snprintf(full, n, "%s/%s", dir, e->d_name);
         if (stat(full, &st) != 0) { free(full); continue; }
         if (S_ISDIR(st.st_mode)) {
-            int r = walk(full, ext, l, cap);
+            int r = walk(full, ext, l, cap, 0);
             free(full);
             if (r != 0) { closedir(d); return r; }
         } else if (ends_with_ci(e->d_name, ext)) {
@@ -70,8 +70,8 @@ int corpus_find(const char *root, const char *ext, corpus_list *out)
 {
     size_t cap = 0;
     memset(out, 0, sizeof(*out));
-    if (walk(root, ext, out, &cap) != 0) { corpus_free(out); return -1; }
-    qsort(out->path, out->n, sizeof *out->path, cmp_path);
+    if (walk(root, ext, out, &cap, 1) != 0) { corpus_free(out); return -1; }
+    if (out->n > 1) qsort(out->path, out->n, sizeof *out->path, cmp_path);
     return 0;
 }
 

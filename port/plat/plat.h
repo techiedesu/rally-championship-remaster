@@ -97,6 +97,9 @@ void plat_video_present(void);       /* was ddsflip 0x00405518 */
 void plat_video_set_vsync(int on);
 
 /* ---- 3. geometry ------------------------------------------------------- */
+/* Maps the full frame's screen coordinates into a top-down subviewport. */
+void plat_gfx_viewport(int x, int y, int w, int h);
+
 /* 32 bytes. The layout is proved three ways in
  * section 4: the stride constant at 0x0044AA62, the field writes that follow
  * it, and two static buffer pairs 0x4000 and 0x8000 bytes apart.

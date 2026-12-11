@@ -41,7 +41,17 @@ done
 pkg-config --exists sdl2 || { echo "release: no SDL2 for the Linux build (sudo apt install libsdl2-dev)"; exit 2; }
 [ -d "$SYSROOT/usr/include/SDL2" ] || { echo "release: no SDL2 in sysroot $SYSROOT"; exit 2; }
 OUT=${OUT:-$REPO/dist/$VER}
-rm -rf "$OUT"; mkdir -p "$OUT"
+[[ $OUT == /* ]] || OUT=$PWD/$OUT
+[[ $MINGW == /* ]] || MINGW=$PWD/$MINGW
+[[ $SYSROOT == /* ]] || SYSROOT=$PWD/$SYSROOT
+[[ -z $SHOT || $SHOT == /* ]] || SHOT=$PWD/$SHOT
+[[ -z $COVER || $COVER == /* ]] || COVER=$PWD/$COVER
+mkdir -p "$OUT"
+STAGE=$(mktemp -d "$OUT/.rally-release.XXXXXX")
+trap 'rm -rf "$STAGE"' EXIT
+WIN_ZIP="rally-$VER-windows-x64.zip"
+LINUX_TAR="rally-$VER-linux-x64.tar.gz"
+PM_ZIP="rally-$VER-portmaster-aarch64.zip"
 cd "$REPO"
 
 build() {   # build <dir> <cmake args...>
@@ -57,7 +67,7 @@ build() {   # build <dir> <cmake args...>
 # ---- Windows -------------------------------------------------------------------
 W=port/build-release-win64
 build $W -DCMAKE_TOOLCHAIN_FILE=cmake/toolchains/x86_64-w64-mingw32.cmake -DRALLY_SDL2_MINGW="$MINGW"
-WZ="$OUT/stage-win/rally-$VER-windows-x64"
+WZ="$STAGE/win/rally-$VER-windows-x64"
 mkdir -p "$WZ/licenses"
 cp "$W/bin/rally.exe" "$W/bin/SDL2.dll" "$WZ/"
 ( find overrides -type f ! -name '*.orig.png' ) | while read -r f; do mkdir -p "$WZ/$(dirname "$f")"; cp "$f" "$WZ/$f"; done
@@ -81,12 +91,12 @@ next to rally.exe has the details: please attach it to an issue at
 https://github.com/novocast/rally-championship-remaster/issues
 EOF
 sed -i 's/$/\r/' "$WZ/README.txt"
-( cd "$OUT/stage-win" && zip -qr "$OUT/rally-$VER-windows-x64.zip" "rally-$VER-windows-x64" )
+( cd "$STAGE/win" && zip -qr "$STAGE/$WIN_ZIP" "rally-$VER-windows-x64" )
 
 # ---- Linux desktop (x86-64) ------------------------------------------------------
 L=port/build-release-linux-x64
 build $L '-DCMAKE_BUILD_RPATH=$ORIGIN/lib'
-LZ="$OUT/stage-linux/rally-$VER-linux-x64"
+LZ="$STAGE/linux/rally-$VER-linux-x64"
 mkdir -p "$LZ/lib" "$LZ/licenses"
 cp "$L/game/rally" "$LZ/"
 readelf -d "$LZ/rally" | grep -q 'R.*PATH.*\$ORIGIN/lib' || { echo "release: rally has no \$ORIGIN/lib RPATH"; exit 1; }
@@ -123,22 +133,23 @@ next to rally has the details: please attach it to an issue at
 https://github.com/novocast/rally-championship-remaster/issues
 EOF
 find "$LZ" -type f -exec chmod 644 {} +; chmod 755 "$LZ/rally"
-tar -C "$OUT/stage-linux" -czf "$OUT/rally-$VER-linux-x64.tar.gz" --owner=0 --group=0 "rally-$VER-linux-x64"
+tar -C "$STAGE/linux" -czf "$STAGE/$LINUX_TAR" --owner=0 --group=0 "rally-$VER-linux-x64"
 echo "release: linux needs $GLIBC"
 
 # ---- handheld (PortMaster) -------------------------------------------------------
 H=port/build-release-aarch64
 build $H -DCMAKE_TOOLCHAIN_FILE=cmake/toolchains/aarch64-linux-gnu.cmake \
          -DRALLY_SYSROOT="$SYSROOT" -DRALLY_TUNE=cortex-a53
-PKG=(--build "$H" --out "$OUT/stage-pm")
+PKG=(--build "$H" --out "$STAGE/handheld")
 [ -n "$SHOT" ]  && PKG+=(--screenshot "$SHOT")
 [ -n "$COVER" ] && PKG+=(--cover "$COVER")
-bash tools/portmaster/package.sh "${PKG[@]}" | grep -v SHA256 | grep -v '^[0-9a-f]\{64\}'
-mv "$OUT/stage-pm/rallychampionship.zip" "$OUT/rally-$VER-portmaster-aarch64.zip"
-mv "$OUT/stage-pm/portmaster" "$OUT/portmaster"
-
-rm -rf "$OUT/stage-win" "$OUT/stage-linux" "$OUT/stage-pm"
-( cd "$OUT" && sha256sum rally-*.zip rally-*.tar.gz > SHA256SUMS.txt )
+bash tools/portmaster/package.sh "${PKG[@]}"
+mkdir -p "$OUT/portmaster"
+rm -rf "$OUT/portmaster/rallychampionship"
+mv "$STAGE/handheld/portmaster/rallychampionship" "$OUT/portmaster/"
+mv "$STAGE/handheld/rallychampionship.zip" "$OUT/$PM_ZIP"
+mv "$STAGE/$WIN_ZIP" "$STAGE/$LINUX_TAR" "$OUT/"
+( cd "$OUT" && sha256sum -- "$WIN_ZIP" "$LINUX_TAR" "$PM_ZIP" > SHA256SUMS.txt )
 echo "release: $OUT"
-ls -la "$OUT"/*.zip "$OUT"/*.tar.gz "$OUT/SHA256SUMS.txt"
+ls -la "$OUT/$WIN_ZIP" "$OUT/$LINUX_TAR" "$OUT/$PM_ZIP" "$OUT/SHA256SUMS.txt"
 cat "$OUT/SHA256SUMS.txt"

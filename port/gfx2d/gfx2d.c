@@ -793,26 +793,27 @@ void gfx2d_present_release(void)
 }
 
 static void present(const gfx2d_surface *s, int screen_w, int screen_h,
-                    int over);
+                    int over, int content_w);
 
-void gfx2d_present(const gfx2d_surface *s, int screen_w, int screen_h)
+void gfx2d_present(const gfx2d_surface *s, int screen_w, int screen_h, int content_w)
 {
-    present(s, screen_w, screen_h, 0);
+    present(s, screen_w, screen_h, 0, content_w);
 }
 
 void gfx2d_present_over(const gfx2d_surface *s, int screen_w, int screen_h)
 {
-    present(s, screen_w, screen_h, 1);
+    present(s, screen_w, screen_h, 1, screen_w);
 }
 
 static void present(const gfx2d_surface *s, int screen_w, int screen_h,
-                    int over)
+                    int over, int content_w)
 {
     const uint32_t *lv[1];
     const uint32_t *src;
     plat_tex *t;
     plat_vertex v[4];
     size_t i, n;
+    int left = (screen_w - content_w) / 2, right = left + content_w;
     int k, bgra;
 
     if (!s || !s->px || s->w <= 0 || s->h <= 0) {
@@ -875,14 +876,14 @@ static void present(const gfx2d_surface *s, int screen_w, int screen_h,
         v[k].diffuse  = 0xffffffffu;
         v[k].specular = 0x00000000u;
     }
-    v[0].sx = 0.0f;              v[0].sy = 0.0f;
-    v[0].tu = 0.0f;              v[0].tv = 0.0f;
-    v[1].sx = (float)screen_w;   v[1].sy = 0.0f;
-    v[1].tu = 1.0f;              v[1].tv = 0.0f;
-    v[2].sx = (float)screen_w;   v[2].sy = (float)screen_h;
-    v[2].tu = 1.0f;              v[2].tv = 1.0f;
-    v[3].sx = 0.0f;              v[3].sy = (float)screen_h;
-    v[3].tu = 0.0f;              v[3].tv = 1.0f;
+    v[0].sx = (float)left;  v[0].sy = 0.0f;
+    v[0].tu = 0.0f;        v[0].tv = 0.0f;
+    v[1].sx = (float)right; v[1].sy = 0.0f;
+    v[1].tu = 1.0f;        v[1].tv = 0.0f;
+    v[2].sx = (float)right; v[2].sy = (float)screen_h;
+    v[2].tu = 1.0f;        v[2].tv = 1.0f;
+    v[3].sx = (float)left;  v[3].sy = (float)screen_h;
+    v[3].tu = 0.0f;        v[3].tv = 1.0f;
 
     plat_gfx_set_state(PLAT_RS_ZTEST,      0u);
     plat_gfx_set_state(PLAT_RS_ZWRITE,     0u);
@@ -905,4 +906,17 @@ static void present(const gfx2d_surface *s, int screen_w, int screen_h,
     plat_gfx_set_state(PLAT_RS_TEXMIN,     2u);
     plat_gfx_tex_bind(*t);
     plat_gfx_draw(PLAT_PRIM_TRIANGLE_FAN, v, 4);
+    if (content_w < screen_w) {
+        v[0].sx = v[3].sx = 0.0f;
+        v[1].sx = v[2].sx = (float)left;
+        v[1].tu = v[2].tu = 0.0f;
+        v[0].diffuse = v[3].diffuse = 0xff707070u;
+        if (left) plat_gfx_draw(PLAT_PRIM_TRIANGLE_FAN, v, 4);
+        v[0].sx = v[3].sx = (float)right;
+        v[1].sx = v[2].sx = (float)screen_w;
+        v[0].tu = v[1].tu = v[2].tu = v[3].tu = 1.0f;
+        v[0].diffuse = v[3].diffuse = 0xffffffffu;
+        v[1].diffuse = v[2].diffuse = 0xff707070u;
+        plat_gfx_draw(PLAT_PRIM_TRIANGLE_FAN, v, 4);
+    }
 }

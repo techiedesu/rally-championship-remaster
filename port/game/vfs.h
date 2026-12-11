@@ -43,6 +43,9 @@ void vfs_init(vfs *v, const char *assets_root, const char *language);
  * working directory) - the port's choice of where the saves go */
 void vfs_set_user(vfs *v, const char *dir);
 
+/* Creates any missing parents without changing path. */
+void vfs_make_parent_dirs(char *path);
+
 /* The game's spelling in, a host path out.  Returns 0 and the path of a file
  * that exists; -1 with `out` holding the path that was looked for (so the
  * caller's error names it); -2 if `out` is too small. */

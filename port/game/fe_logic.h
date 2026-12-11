@@ -73,6 +73,8 @@ int fel_boot_411013(vm *v);
 int fel_boot_478937(vm *v);
 int fel_boot_error(void);
 
+void fel_pack_car_lists(vm *v);
+
 /* For the gate: every address fel_lookup answers. */
 int fel_count(void);
 uint32_t fel_va(int i);

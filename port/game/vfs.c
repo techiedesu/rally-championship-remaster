@@ -30,6 +30,25 @@ void vfs_set_user(vfs *v, const char *dir)
     }
 }
 
+void vfs_make_parent_dirs(char *path)
+{
+    char *sep = strrchr(path, '/');
+    char c;
+#ifdef _WIN32
+    char *backslash = strrchr(path, '\\');
+    if (backslash && (!sep || backslash > sep)) sep = backslash;
+    if (sep && sep - path == 2 && path[1] == ':') return;
+#endif
+    if (!sep || sep == path) return;
+    c = *sep;
+    *sep = '\0';
+    if (plat_dir_create(path) != 0) {
+        vfs_make_parent_dirs(path);
+        plat_dir_create(path);
+    }
+    *sep = c;
+}
+
 static int prefix_ci(const char *s, const char *p)
 {
     for (; *p; s++, p++) {

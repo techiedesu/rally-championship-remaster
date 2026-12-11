@@ -1,6 +1,7 @@
 /* menu3d.c - see menu3d.h. */
 #include "menu3d.h"
 
+#include "camview.h"
 #include "plat.h"
 #include "platecache.h"
 #include "stage.h"
@@ -230,10 +231,12 @@ void menu3d_end(menu3d *m)
 void menu3d_draw(menu3d *m, int type, const objlit_place *p, int win_w, int win_h)
 {
     ral_mat4 mv;
+    int safe_w = camview_safe_width(win_w, win_h);
     objlit_stats one;
     objlit_matrix(&mv, p);                         /* 0x0048C4B6 */
-    m->env.scale_x = (float)win_w / (float)FE_W;
+    m->env.scale_x = (float)safe_w / (float)FE_W;
     m->env.scale_y = (float)win_h / (float)FE_H;
+    m->view.centre_x = (float)(FE_W >> 1) + (float)((win_w - safe_w) / 2) / m->env.scale_x;
     objlit_stats_init(&one);
     objlit_draw(&m->os, type, &mv, &m->view, &m->env, &one);
     if (m->nrec < MENU3D_MAXDRAW) {

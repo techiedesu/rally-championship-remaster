@@ -28,6 +28,12 @@
 #include "camera.h"
 #include "stage.h"
 
+static inline int camview_safe_width(int width, int height)
+{
+    int64_t max_width = (int64_t)height * 4 / 3;
+    return max_width < width ? (int)max_width : width;
+}
+
 /* The main view.  Runs views 1-2's lean filter (it writes cam->lean), so call
  * it once per rendered frame.  cam_yaw / cam_extra_yaw are [0x005BA608] and
  * [0x005BA614], for objscene's yaw billboards.  rot_out (16 floats, or NULL)

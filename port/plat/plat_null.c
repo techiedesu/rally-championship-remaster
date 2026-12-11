@@ -77,6 +77,9 @@ void plat_video_set_vsync(int on) { (void)on; }
 
 /* ---- 3. geometry ------------------------------------------------------- */
 
+void plat_gfx_viewport(int x, int y, int w, int h)
+{ (void)x; (void)y; (void)w; (void)h; }
+
 void plat_gfx_draw(plat_prim p, const plat_vertex *v, unsigned nv)
 {
     (void)p; (void)v; (void)nv;

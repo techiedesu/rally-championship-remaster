@@ -58,6 +58,7 @@ static void finish(stage_view *v, const ral_mat4 *rot, const int32_t eye[3],
                    const sim_camera_consts *k, float *rot_out)
 {
     ral_mat4 t, m;
+    int safe_w = camview_safe_width(screen_w, screen_h);
     /* [0x0059EF94], the rotation alone (0x00437080 / 0x004370EB): the car's
      * sounds are placed by it (soundfeed.h) */
     if (rot_out) memcpy(rot_out, rot->m, sizeof rot->m);
@@ -71,7 +72,9 @@ static void finish(stage_view *v, const ral_mat4 *rot, const int32_t eye[3],
     v->eye_y = eye[1];
     v->has_eye_y = 1;
     /* FUN_0044C516 at 0x0044C5B5: width x fishval x zoom x 1/163840. */
-    v->focal = (float)((double)screen_w * fishval * 256.0 * k->focal_k);
+    v->focal = (float)((double)safe_w * fishval * 256.0 * k->focal_k);
+    if (safe_w < screen_w && v->focal > 0.0f)
+        v->wide_slope = v->centre_x / v->focal;
 }
 
 void camview_main(stage_view *v, int screen_w, int screen_h,
@@ -124,12 +127,14 @@ void camview_mirror(stage_view *v, int screen_w, int screen_h,
     ral_mat4 mr, cm, both, rot;
     int32_t eye[3];
     int idx = (int)layout + 3 * (int)slot + (panel ? 0 : 6);
+    int safe_w = camview_safe_width(screen_w, screen_h);
 
     /* 0x00453E06: the inset, scaled from 800 x 600 by MUL / DIV. */
     if (idx < 0 || idx >= 12) idx = 0;
-    rect[0] = (int)((uint32_t)k->mirror_at[idx][0] * (uint32_t)screen_w / 800u);
+    rect[0] = (screen_w - safe_w) / 2
+            + (int)((uint32_t)k->mirror_at[idx][0] * (uint32_t)safe_w / 800u);
     rect[1] = (int)((uint32_t)k->mirror_at[idx][1] * (uint32_t)screen_h / 600u);
-    rect[2] = (int)(0xB3u * (uint32_t)screen_w / 800u);
+    rect[2] = (int)(0xB3u * (uint32_t)safe_w / 800u);
     rect[3] = (int)(0x40u * (uint32_t)screen_h / 600u);
 
     /* 0x00436D98: [0x0059EC14] x the car's matrix, inverted. */
@@ -142,6 +147,7 @@ void camview_mirror(stage_view *v, int screen_w, int screen_h,
     eye[1] = (int32_t)((uint32_t)car->pos[1] + 0x8000u);
     eye[2] = car->pos[2];
     finish(v, &rot, eye, screen_w, screen_h, k->mirror_fish2, k, rot_out);
+    v->wide_slope = 0.0f;
     /* FUN_0044C516's centre is half the viewport's size; the original's D3D
      * viewport puts it at the inset, which here is the inset's origin. */
     v->centre_x = (float)(rect[0] + (rect[2] >> 1));

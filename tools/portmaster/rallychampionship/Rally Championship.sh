@@ -44,7 +44,16 @@ echo "CFW_NAME=${CFW_NAME:-}  DEVICE_NAME=${DEVICE_NAME:-}  display=${DISPLAY_WI
 DEVICE_ARCH="${DEVICE_ARCH:-aarch64}"
 
 # The original game's files are the player's own and are not shipped.
-if [ ! -f "$GAMEDIR/game/RAL.EXE" ] || [ ! -d "$GAMEDIR/game/files" ]; then
+have_exe=0
+have_files=0
+for path in "$GAMEDIR"/game/*; do
+  name=${path##*/}
+  case ${name,,} in
+    ral.exe) [ ! -f "$path" ] || have_exe=1 ;;
+    files)   [ ! -d "$path" ] || have_files=1 ;;
+  esac
+done
+if [ "$have_exe" -eq 0 ] || [ "$have_files" -eq 0 ]; then
   MSG="Game files not found. Copy RAL.EXE, files/ and var/ from your own copy of Rally Championship into ports/rallychampionship/game/"
   echo "$MSG"
   if type pm_message >/dev/null 2>&1; then pm_message "$MSG"; sleep 8; fi

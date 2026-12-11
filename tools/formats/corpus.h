@@ -15,7 +15,8 @@ typedef struct {
     size_t n;
 } corpus_list;
 
-/* Every *.ro3 under `root`, case-insensitively, sorted by path. */
+/* Finds files ending in ext under root, case-insensitively, sorted by path.
+ * Returns -1 if root cannot be opened or allocation fails. */
 int  corpus_find(const char *root, const char *ext, corpus_list *out);
 void corpus_free(corpus_list *l);
 

@@ -546,16 +546,18 @@ static int poly_reject(stage *s, const stage_view *v, const uint8_t *pol,
      *
      * There is no far plane here.  The draw radius IS the far plane, and it
      * is the grid's, not the frustum's. */
-    if (v->cull_all_corners) {
+    if (v->cull_all_corners || v->wide_slope > 0.0f) {
         /* the patch: out only when every corner is past the same side
          * plane - right (z < x) or left (z < -x).  A quad that straddles
          * the wedge, or wraps behind the eye, goes on to the near clip. */
         int c, right = 1, left = 1;
+        float slope = v->wide_slope > 0.0f ? v->wide_slope : 1.0f;
         for (c = 0; c < 4 && (right || left); c++) {
             const stage_vtx *p = c == 0 ? slot : vtx_get(s, v,
                 cdat_u32(pol, (unsigned)(CDAT_POL_CORNER0 + c * 4)), st);
-            if (!(p->vz <  p->vx)) right = 0;
-            if (!(p->vz < -p->vx)) left  = 0;
+            float edge = p->vz * slope;
+            if (!(edge <  p->vx)) right = 0;
+            if (!(edge < -p->vx)) left  = 0;
         }
         if (right || left) {
             if (st) { st->polys_culled_geom++; }
@@ -1342,7 +1344,7 @@ static int build_poly(stage *s, const stage_view *v, const uint8_t *pol,
      * unrolled copies of this test, and NO writer: [0x005f08bc] is 1.2f and
      * [0x005f08c0] is 1048576.0f.  The sign test is on the BIT PATTERN, so
      * -0.0f counts as behind the camera -. */
-    {
+    if (v->wide_slope <= 0.0f) {
         int accept = 0;
 
         for (i = 0; i < 4 && !accept; i++) {

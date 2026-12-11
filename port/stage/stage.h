@@ -350,6 +350,7 @@ typedef struct {
     float    centre_x;          /* [0x005d6f30]                              */
     float    centre_y;          /* [0x005d6f34]                              */
     float    near_z;            /* [0x0057b09c] = 4096.0f = 0.0625 world     */
+    float    wide_slope;        /* wide viewport's half-width / focal; 0 = original cull */
 
     int32_t  radius;            /* [0x005bd538], clamped to 1..15            */
 

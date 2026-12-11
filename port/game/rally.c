@@ -2622,9 +2622,17 @@ static void view_strip(void)
     gfx2d_present_over(&s, G.w, G.h);
 }
 
+static void ui_viewport(int width)
+{
+    plat_gfx_viewport((G.w - width) / 2, 0, width, G.h);
+}
+
 static void render(void)
 {
     stage_view v;
+    int safe_w = camview_safe_width(G.w, G.h);
+    int draw_hud = G.video && G.have_hud && !G.no_hud && !G.finish;
+    int draw_strip = G.video && view_on && G.have_hud;
 
     rt_last = plat_time_us();
     /* FUN_004521B6's HUD part, before the scene - the message pickup
@@ -2720,19 +2728,21 @@ static void render(void)
      * exactly: objects inherit state across frames (section 6), and the HUD must not change the 3D picture.  RALLY_NO_HUD
      * leaves the DRAW out (the frame logic above still runs), which is how
      * that is checked. */
-    if (G.video && G.have_hud && !G.no_hud && !G.finish) {   /* 0x0045269A */
+    if ((draw_hud || draw_strip) && safe_w < G.w) ui_viewport(safe_w);
+    if (draw_hud) {
         plat_gfx_saved saved;
         plat_gfx_state_save(&saved);
         hud_draw(&G.hud, rep.have_race ? &rep.race : NULL, 0, G.race_over,
                  G.w, G.h);
         plat_gfx_state_restore(&saved);
     }
-    if (G.video && view_on && G.have_hud) {   /* the viewer's strip */
+    if (draw_strip) {
         plat_gfx_saved saved;
         plat_gfx_state_save(&saved);
         view_strip();
         plat_gfx_state_restore(&saved);
     }
+    if ((draw_hud || draw_strip) && safe_w < G.w) ui_viewport(G.w);
     if (have_wfx) wfx_frame_end(&WX);      /* 0x004590B5's upload           */
     plat_video_scene_end();
     rt_mark(RT_HUD);
@@ -3681,6 +3691,7 @@ static void usage(void)
     fprintf(stderr,
         "  --window WxH        the game's resolution, default 800x600; --no-window\n"
         "                      draws nothing\n"
+        "                      wider than 4:3 adds side view in races; the UI keeps 4:3\n"
         "  --fullscreen        the desktop's whole screen, the picture scaled to\n"
         "                      fit (the default for the menus, a player's launch)\n"
         "  --windowed          a window (the default with --stage or --replay);\n"
@@ -3958,11 +3969,12 @@ int main(int argc, char **argv)
     /* a double-click names no asset tree.  The game copied beside the
      * executable is the next guess, before the working directory. */
     if (!o.assets_given) {
+        vfs fs;
         static char exe[1024];
         char probe[1100];
         if (plat_exe_dir(exe, sizeof exe) == 0) {
-            snprintf(probe, sizeof probe, "%sRAL.EXE", exe);
-            if (plat_file_exists(probe)) {
+            vfs_init(&fs, exe, NULL);
+            if (vfs_resolve(&fs, "RAL.EXE", probe, sizeof probe) == 0) {
                 o.assets = exe;
                 /* and the saves beside it: a launch through explorer.exe
                  * starts in C:\Windows\system32 (measured), where var\
@@ -4081,6 +4093,7 @@ static int race(options *op)
     long frames = 0, stat_frames = 0, stat_steps = 0, jit = 0;
     uint64_t stat_sim = 0, stat_draw = 0, stat_swap = 0;   /* us, a second's */
     int paused = 0, quit = 0, nextshot = 0, i;
+    int missed_shots = 0;
     unsigned char keydown[VK_COUNT];
     static const int keys[VK_COUNT] = { VK_PAUSE, VK_STEP, VK_BACK_1S,
         VK_FWD_1S, VK_BACK_10S, VK_FWD_10S, VK_RESTART, VK_GHOST, VK_SHOT,
@@ -4491,9 +4504,14 @@ static int race(options *op)
                 stat_sim = stat_draw = stat_swap = 0;
             }
         }
-        if (o.steps && G.steps_run >= o.steps && nextshot >= o.nshots) break;
-        if ((G.at_end || G.race_over) && o.exit_at_end && nextshot >= o.nshots)
+        if ((o.steps && G.steps_run >= o.steps) ||
+            (o.exit_at_end && (G.at_end || G.race_over))) {
+            missed_shots = nextshot < o.nshots;
+            for (i = nextshot; i < o.nshots; i++)
+                fprintf(stderr, "rally: frame %ld was never shown; cannot write %s\n",
+                        o.shot_frame[i], o.shot_path[i]);
             break;
+        }
         if (G.halted) break;                   /* the guard */
     }
 
@@ -4573,7 +4591,7 @@ static int race(options *op)
     if (have_ct) { snd_car_hush(&C); C.rec.on = 0; }
     if (have_world) snd_world_hush(&W);
     S.race_tick = NULL;
-    return G.step_errors ? 1 : 0;
+    return G.step_errors || missed_shots ? 1 : 0;
 }
 
 /* ----: the finish scene ---------------------------------------------
@@ -4930,11 +4948,10 @@ static int race_from_menus(fe *F, const options *op)
      * half-megabyte file into the working directory. */
     if (!o.record && !o.no_record && !o.no_save &&
         (o.user_dir || !(o.menu_keys || o.menu_shot))) {
-        static char rp[1200], dir[1100];
-        snprintf(dir, sizeof dir, "%s%svar", o.user_dir ? o.user_dir : "",
-                 o.user_dir ? "/" : "");
-        plat_dir_create(dir);
-        snprintf(rp, sizeof rp, "%s/tmprpl", dir);
+        static char rp[1200];
+        const char *user = o.user_dir ? o.user_dir : "";
+        snprintf(rp, sizeof rp, "%s%svar/tmprpl", user, *user ? "/" : "");
+        vfs_make_parent_dirs(rp);
         o.record = rp;
     }
     G.retire_all = c.retire_all;           /* [0x5D6774] */
@@ -5141,6 +5158,19 @@ static int write_canvas(const gfx2d_surface *s, const char *path)
 /* with a window, the menu frame as it is shown - the canvas, then the
  * 3D models over it (fe_draw_3d) - read back from GL.  Without one, the canvas
  * alone, which is what --no-window always wrote: the models need a context. */
+static void menu_draw(fe *F)
+{
+    int safe_w = camview_safe_width(G.w, G.h);
+    plat_video_frame_begin();
+    gfx2d_present(fe_canvas(F), G.w, G.h, safe_w);
+    fe_draw_3d(F, G.w, G.h);
+    if (fe_post(F)) {
+        if (safe_w < G.w) ui_viewport(safe_w);
+        gfx2d_present_over(fe_post(F), G.w, G.h);
+        if (safe_w < G.w) ui_viewport(G.w);
+    }
+}
+
 static int menu_shot(fe *F, const char *path)
 {
     int r;
@@ -5155,10 +5185,7 @@ static int menu_shot(fe *F, const char *path)
         fe_report_3d(F, stdout);
         return write_canvas(fe_canvas(F), path);
     }
-    plat_video_frame_begin();
-    gfx2d_present(fe_canvas(F), G.w, G.h);
-    fe_draw_3d(F, G.w, G.h);
-    if (fe_post(F)) gfx2d_present_over(fe_post(F), G.w, G.h);   
+    menu_draw(F);
     fe_report_3d(F, stdout);
     r = write_ppm(path);
     plat_video_present();
@@ -5285,10 +5312,7 @@ static int menus(options *op)
                 if (t1 - t0 > us_fe_max) us_fe_max = t1 - t0;
                 us_fe += t1 - t0;
                 if (G.video) {
-                    plat_video_frame_begin();
-                    gfx2d_present(fe_canvas(F), G.w, G.h);
-                    fe_draw_3d(F, G.w, G.h);
-                    if (fe_post(F)) gfx2d_present_over(fe_post(F), G.w, G.h);
+                    menu_draw(F);
                     us_draw += plat_time_us() - t1;
                     plat_video_present();
                 }
@@ -5383,10 +5407,7 @@ static int menus(options *op)
                 t1 = plat_time_us();
                 if (fe_vm_steps(F) - a > st_max) st_max = fe_vm_steps(F) - a;
                 st_fe += t1 - t0;
-                plat_video_frame_begin();
-                gfx2d_present(fe_canvas(F), G.w, G.h);
-                fe_draw_3d(F, G.w, G.h);                     
-                if (fe_post(F)) gfx2d_present_over(fe_post(F), G.w, G.h);   
+                menu_draw(F);
                 st_draw += plat_time_us() - t1;
                 plat_video_present();
                 st_frames++;

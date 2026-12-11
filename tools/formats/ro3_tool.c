@@ -273,6 +273,7 @@ static int cmd_obj(const char *path, const char *outpath, double page,
     FILE *fh;
     size_t i, vt = 1, written = 0;
     int cur_page = -1, frame;
+    int write_failed;
     const char *dot;
 
     if (load_ro3(path, &m, err, sizeof err) != 0) {
@@ -335,7 +336,12 @@ static int cmd_obj(const char *path, const char *outpath, double page,
         fprintf(fh, "\n");
         written++;
     }
-    fclose(fh);
+    write_failed = ferror(fh);
+    if (fclose(fh) != 0 || write_failed) {
+        fprintf(stderr, "%s: could not write OBJ\n", outpath);
+        ro3_free(&m);
+        return 1;
+    }
     if (!quiet)
         printf("wrote %s  (%zu v, %zu f, %zu vn, frame %s)\n",
                outpath, m.npoints, written, m.nnormals, ro3_frame_name[frame]);

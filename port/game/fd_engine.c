@@ -6,6 +6,7 @@
 #include "fd_engine.h"
 
 #include "fe_champ.h"
+#include "fe_logic.h"
 
 #define R(a)    vm_rd32(v, (uint32_t)(a))
 #define W(a, x) vm_wr32(v, (uint32_t)(a), (uint32_t)(x))
@@ -542,6 +543,7 @@ static void f4a69bb(vm *v, const fde_services *s)
 {
     uint32_t at = A_BUF + 0x10, k, j;
     zero_bytes(v, A_BUF, 0x10);
+    fel_pack_car_lists(v);
     W(A_BUF, 0x49433552);
     W(A_BUF + 8, 0x00050004);
     W(A_BUF + 0xC, stamp(s));

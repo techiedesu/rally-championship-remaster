@@ -34,6 +34,7 @@ while [ $# -gt 0 ]; do
   esac
   shift
 done
+[[ $OUT == /* ]] || OUT=$PWD/$OUT
 die() { echo "package: REFUSED - $*"; exit 1; }
 
 # ---- the binary --------------------------------------------------------------
@@ -47,7 +48,7 @@ echo "package: rally is aarch64, links libSDL2-2.0.so.0, needs glibc $GLIBC"
 
 # ---- the PortMaster folder ---------------------------------------------------
 PM="$OUT/portmaster/rallychampionship"
-rm -rf "$OUT/portmaster" "$OUT/rallychampionship.zip" "$OUT/SHA256SUMS.txt"
+rm -rf "$PM" "$OUT/rallychampionship.zip" "$OUT/SHA256SUMS.txt"
 mkdir -p "$PM"
 lf() { tr -d '\r' < "$1" > "$2"; }                  # LF-only, whatever the checkout did
 SRC="$HERE/rallychampionship"

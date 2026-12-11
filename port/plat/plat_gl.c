@@ -1622,6 +1622,14 @@ int plat_gfx_cull_mode(int mode)
     return 1;
 }
 
+void plat_gfx_viewport(int x, int y, int w, int h)
+{
+    int sh;
+    if (!gfx_ready()) return;
+    plat_video_get_mode(NULL, &sh, NULL);
+    gl.Viewport(x, sh - y - h, w, h);
+}
+
 /* Not in plat.h either: an INSET, the rear-view mirror's viewport.
  * The original sets a D3D viewport over the inset and clears it through the
  * viewport object (0x00453E06: vtable +0x30 on [0x00564B40] with the
