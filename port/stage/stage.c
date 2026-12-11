@@ -1279,6 +1279,7 @@ static int build_poly(stage *s, const stage_view *v, const uint8_t *pol,
                       stage_stats *st)
 {
     const stage_vtx *c[4];
+    stage_vtx displaced[3];
     stage_corner ring[STAGE_POLY_MAX];
     float u[4], vv[4];
     float dscale, far_count, far_clip;
@@ -1293,9 +1294,17 @@ static int build_poly(stage *s, const stage_view *v, const uint8_t *pol,
         }
     }
     for (i = 0; i < 4; i++) {
-        c[i] = vtx_get(s, v,
-                   cdat_u32(pol, (unsigned)(CDAT_POL_CORNER0 + corner[i] * 4)),
-                   st);
+        uint32_t idx = cdat_u32(pol, (unsigned)(CDAT_POL_CORNER0 + corner[i] * 4));
+        const stage_vtx *cached = &s->vcache[idx & STAGE_VCACHE_MASK];
+        if (cached->tag != idx) {
+            for (int j = 0; j < i; j++) {
+                if (c[j] == cached) {
+                    displaced[j] = *cached;
+                    c[j] = &displaced[j];
+                }
+            }
+        }
+        c[i] = vtx_get(s, v, idx, st);
     }
 
     /* FUN_004503b3, the per-corner reject, and it is NOT a near-plane clip.
