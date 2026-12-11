@@ -295,11 +295,17 @@ int car_input_pad(car_dev *d)
 
 /* The scheme's twelve key bytes, by record index. */
 static unsigned char keys[CAR_SLOTS];
+static unsigned char key_alias[7];
 static int keys_set;
 
 void car_input_set_keys(const unsigned char rec[12])
 {
+    static const unsigned char folded[] = { 0x1e, 0x20, 0x11, 0x1f, 0, 0x12, 0x10 }; /* A D W S — E Q */
+    size_t i;
     memcpy(keys, rec, sizeof keys);
+    for (i = 0; i < sizeof key_alias; i++)
+        key_alias[i] = folded[i] && keys[i] == car_key_default[i] && !memchr(keys, folded[i], sizeof keys)
+                     ? car_key_sdl[folded[i]] : 0;
     keys_set = 1;
 }
 
@@ -330,6 +336,9 @@ car_slots car_input_keyboard(void)
         if (sc > 0 && plat_input_key(sc))
             down |= 1u << car_key_slot[i];
     }
+    for (i = 0; i < (int)sizeof key_alias; i++)
+        if (key_alias[i] && plat_input_key(key_alias[i]))
+            down |= 1u << car_key_slot[i];
     return down;
 }
 

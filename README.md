@@ -90,14 +90,16 @@ Alt+Enter switches between fullscreen and a window. Your saves are kept in the
 game folder's `var\` folder, as in the original. If something goes wrong, look
 at `rally.log` next to `rally.exe`.
 
-**Default keys** (the original's; any you redefined in the original carry over
-with your saves):
+In menus, use the arrows or WASD to navigate, Enter or Space to select, and Esc to go back.
+
+**Default driving keys** (custom bindings carry over with your saves;
+WASD and E/Q duplicate the stock bindings only when the letter is not already assigned):
 
 | Key | Action |
 |---|---|
-| Up / Down | Throttle / brake |
-| Left / Right | Steer |
-| `#` (key left of Return) / Right Shift | Gear up / down (gear up after the countdown) |
+| Up or W / Down or S | Throttle / brake |
+| Left or A / Right or D | Steer left / right |
+| `#` or E / Right Shift or Q | Gear up / down (gear up after the countdown) |
 | `'` | Handbrake |
 | `;` (hold) | Reset the car to the last checkpoint |
 | Return or F1 | Change camera view |

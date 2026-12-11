@@ -3720,8 +3720,9 @@ static void usage(void)
         "      HOME restart, G the game's car too, F12 screenshot, ESC quit\n"
         "--live keys (the original's, car_keys.h; from the menus the\n"
         "      player record's own, var\\ral.dat included): UP throttle, DOWN\n"
-        "      brake, LEFT/RIGHT steer, # gear up (the key left of RETURN on a\n"
-        "      UK keyboard, \\ on a US one), RIGHT SHIFT gear down, ' handbrake,\n"
+        "      brake, LEFT/RIGHT steer (also W/S/A/D unless remapped),\n"
+        "      #/E gear up (the # key is backslash on a US keyboard),\n"
+        "      RIGHT SHIFT/Q gear down, ' handbrake,\n"
         "      ; reset car (hold 1 s while slow: back on the route, a time\n"
         "      penalty), RETURN camera view, ] lights, P PAUSED; and\n"
         "      the game's F1 view, F8 mirror, F3/F4 volume (left Ctrl: the\n"
@@ -4200,8 +4201,8 @@ static int race(options *op)
                    (int)(0x320 - G.car.alivet_r),
                    (0x320 - G.car.alivet_r) / 100.0);
         if (car_input_keys_are_default())
-            printf("rally: the original's keys (player 1): UP throttle, "
-                   "DOWN brake, LEFT/RIGHT steer, # gear up, RIGHT SHIFT gear "
+            printf("rally: default keys (player 1): UP/W throttle, "
+                   "DOWN/S brake, LEFT/A and RIGHT/D steer, #/E gear up, RIGHT SHIFT/Q gear "
                    "down, ' handbrake, ; reset car (hold), RETURN camera view; "
                    "P pause, HOME start again, F12 shot, ESC quit\n");
         else
@@ -4288,9 +4289,9 @@ static int race(options *op)
             race_msg(G.test_msg, 0x12C);
             G.test_msg = -1;
         }
-        /* /: RETURN once the race is over goes to RESULTS, as
-         * the original does (frontend.h). */
-        if (G.from_menu && G.race_over && G.video && key_down(40))
+        /* RETURN or SPACE after a race from the menus goes to RESULTS. */
+        if (G.from_menu && G.race_over && G.video && !view_on &&
+            (key_down(40) || pressed[0]))
             quit = 1;
         if (view_on) {
             /* SPACE pauses, '.' steps, the arrows seek by chunk (a second)
@@ -5357,6 +5358,7 @@ static int menus(options *op)
 
     {
         static const int sc[6] = { 82, 81, 80, 79, 40, 41 };   /* SDL codes */
+        static const int wasd_sc[] = { 26, 22, 4, 7 };      /* W, S, A, D */
         static const unsigned bit[6] = { FE_UP, FE_DOWN, FE_LEFT, FE_RIGHT,
                                          FE_ENTER, FE_ESC };
         unsigned char down[6], tdown[64], fdown[0x80];
@@ -5383,6 +5385,12 @@ static int menus(options *op)
                 if (i == 4 && G.video) d |= plat_input_key(88);   /* KP ENTER */
                 if (d && !down[i] && !first) keys |= bit[i];
                 down[i] = (unsigned char)d;
+            }
+            if (G.video && !first && !fe_typing(F) && !fe_awaits_key(F)) {
+                for (i = 0; i < (int)(sizeof wasd_sc / sizeof wasd_sc[0]); i++)
+                    if (!tdown[wasd_sc[i]] && plat_input_key(wasd_sc[i]))
+                        keys |= bit[i];
+                if (!tdown[44] && plat_input_key(44)) keys |= FE_ENTER;
             }
             /* a slot's name being typed takes the letter keys */
             for (i = 4; i < 64 && G.video; i++) {
