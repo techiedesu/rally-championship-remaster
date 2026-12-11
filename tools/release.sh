@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 # release.sh - build and pack everything a GitHub release needs.
 #
 #   bash tools/release.sh --version 1.1.0 --sdl2-mingw /path/to/SDL2-2.30.0 \
@@ -21,19 +21,39 @@
 set -eu
 HERE=$(cd "$(dirname "$(readlink -f "$0")")" && pwd)
 REPO=$(cd "$HERE/.." && pwd)
-VER=""; MINGW=""; SYSROOT="/opt/sysroots/bullseye-arm64"; OUT=""; SHOT=""; COVER=""
-while [ $# -gt 0 ]; do
+VER=""
+MINGW=""
+SYSROOT="/opt/sysroots/bullseye-arm64"
+OUT=""
+SHOT=""
+COVER=""
+
+while (( $# )); do
   case "$1" in
-    --version)    VER=$2; shift ;;
-    --sdl2-mingw) MINGW=$2; shift ;;
-    --sysroot)    SYSROOT=$2; shift ;;
-    --out)        OUT=$2; shift ;;
-    --screenshot) SHOT=$2; shift ;;
-    --cover)      COVER=$2; shift ;;
-    -h|--help)    sed -n '2,21p' "$0"; exit 0 ;;
-    *) echo "release: unknown option $1 (see --help)"; exit 2 ;;
+    -h|--help)
+      sed -n '2,21p' "$0"
+      exit 0
+      ;;
+    --version|--sdl2-mingw|--sysroot|--out|--screenshot|--cover)
+      if (( $# < 2 )) || [[ -z $2 || $2 == --* ]]; then
+        printf 'release: %s requires a value\n' "$1" >&2
+        exit 2
+      fi
+      case "$1" in
+        --version)    VER=$2 ;;
+        --sdl2-mingw) MINGW=$2 ;;
+        --sysroot)    SYSROOT=$2 ;;
+        --out)        OUT=$2 ;;
+        --screenshot) SHOT=$2 ;;
+        --cover)      COVER=$2 ;;
+      esac
+      shift 2
+      ;;
+    *)
+      printf 'release: unknown option %s (see --help)\n' "$1" >&2
+      exit 2
+      ;;
   esac
-  shift
 done
 [ -n "$VER" ]   || { echo "release: give --version"; exit 2; }
 [ -n "$MINGW" ] || { echo "release: give --sdl2-mingw (the SDL2 MinGW development package)"; exit 2; }
