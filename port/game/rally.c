@@ -3552,23 +3552,16 @@ static void load(const options *o)
             wiper_dump = fopen(getenv("RALLY_WIPER_DUMP"), "w");
         ral_image_close(&im);
         G.have_hud = 1;
-        /* the game's text for the banner's view and mirror messages
-         * (files\locale\ENGLISH.TXT, lexicon.h); without it they are blank. */
-        {
-            char p_lex[1024];
-            if (vfs_resolve(&fs, "files\\locale\\english.txt", p_lex,
-                            sizeof p_lex) == 0
-                && lexicon_load(&G.lex, p_lex) == 0) {
-                G.have_lex = 1;
-                G.hud.lex = &G.lex;
-            }
+        if (lexicon_load_assets(&G.lex, o->assets) == 0) {
+            G.have_lex = 1;
+            G.hud.lex = &G.lex;
         }
         if (G.video)
             printf("rally: the HUD: %s dial; the banner %s\n",
                    G.hud.b.dial2 ? "7,000 rpm" : "9,000 rpm",
                    !G.hud.have_banner ? "is blank (no FNT22)"
                    : G.have_lex ? "in FNT22"
-                   : "is blank (no ENGLISH.TXT)");
+                   : "is blank (no readable locale)");
         if (G.no_hud) printf("rally: RALLY_NO_HUD - the HUD is not drawn\n");
     }
     if (L.have_route) {

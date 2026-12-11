@@ -36,6 +36,7 @@ typedef struct {
 
 /* 0 on success; -1 the file is missing or unreadable. */
 int  lexicon_load(lexicon *lx, const char *path);
+int lexicon_load_assets(lexicon *lx, const char *assets);
 void lexicon_free(lexicon *lx);
 
 /* The text of token `id`, or "" past the end. */

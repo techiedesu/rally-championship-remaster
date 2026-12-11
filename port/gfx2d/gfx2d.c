@@ -597,7 +597,7 @@ static int glyph_advance(const uint8_t *base, size_t len, uint32_t nentries,
 enum { CH_GLYPH = 0, CH_END = -1, CH_NEWLINE = -2, CH_DX = -3, CH_DY = -4,
        CH_BACK = -5, CH_SKIP = -6 };
 
-static int next_char(const gfx2d_font *f, const uint8_t **pp,
+static int next_char(const gfx2d_font *f, uint32_t nentries, const uint8_t **pp,
                      unsigned *glyph, int *gap, int *amount)
 {
     const uint8_t *p = *pp;
@@ -605,13 +605,9 @@ static int next_char(const gfx2d_font *f, const uint8_t **pp,
 
     *pp = p;
     if (c >= f->first) {
-        /* HAZARD 3 (section 4) - the original's bound is INCLUSIVE (`JA` at
-         * 0x004023CF skips only bytes strictly above `last`), so a byte of
-         * exactly 0x80 indexes glyph 96 of a 96-entry bundle and guru-panics
-         * 0x80A7DF32.  This clamps to `< last`, which is strictly safer and
-         * identical on every string the game actually emits - ASCII contains
-         * no 0x80. */
-        if (c >= f->last) {
+        /* The last byte is inclusive, but some legacy records name an
+         * endpoint one past the actual glyph table. */
+        if (c > f->last || c - f->first >= nentries) {
             return CH_SKIP;
         }
         *glyph = c - f->first;
@@ -670,7 +666,7 @@ int gfx2d_text(gfx2d_surface *surf, gfx2d_font *f, const char *str,
             for (;;) {
                 unsigned glyph = 0;
                 int amount = 0;
-                int kind = next_char(f, &q, &glyph, &gap, &amount);
+                int kind = next_char(f, nentries, &q, &glyph, &gap, &amount);
 
                 if (kind == CH_END || kind == CH_NEWLINE) {
                     ended = kind;
@@ -736,7 +732,7 @@ int gfx2d_text(gfx2d_surface *surf, gfx2d_font *f, const char *str,
         for (;;) {
             unsigned glyph = 0;
             int gap = 0, amount = 0;
-            int kind = next_char(f, &p, &glyph, &gap, &amount);
+            int kind = next_char(f, nentries, &p, &glyph, &gap, &amount);
 
             if (kind == CH_END)     { return 0; }
             if (kind == CH_NEWLINE) { break; }

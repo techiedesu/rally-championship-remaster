@@ -1,6 +1,7 @@
 /* lexicon.c - see lexicon.h. */
 #include "lexicon.h"
 #include "plat.h"
+#include "vfs.h"
 
 #include <stdlib.h>
 #include <string.h>
@@ -125,6 +126,18 @@ int lexicon_load(lexicon *lx, const char *path)
     free(src);
     patch_platform_text(lx);
     return 0;
+}
+
+int lexicon_load_assets(lexicon *lx, const char *assets)
+{
+    vfs fs;
+    char path[1100];
+    vfs_init(&fs, assets, NULL);
+    if (vfs_resolve(&fs, "files/locale/english.txt", path, sizeof path) == 0)
+        return lexicon_load(lx, path);
+    if (vfs_resolve(&fs, "files/locale/russian.txt", path, sizeof path) == 0)
+        return lexicon_load(lx, path);
+    return -1;
 }
 
 void lexicon_free(lexicon *lx)

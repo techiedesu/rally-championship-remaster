@@ -5384,9 +5384,8 @@ fe *fe_open(const char *assets, const char *image, char *err, size_t n)
     vfs_set_user(&f->inst, assets);
     snprintf(f->assets, sizeof f->assets, "%s", assets);
     if (ral_image_open(&f->im, image, err, n) != 0) { free(f); return NULL; }
-    if (vfs_resolve(&f->fs, "files\\locale\\english.txt", path, sizeof path) != 0 ||
-        lexicon_load(&f->lx, path) != 0) {
-        snprintf(err, n, "the lexicon: %s", path);
+    if (lexicon_load_assets(&f->lx, assets) != 0) {
+        snprintf(err, n, "no readable ENGLISH.TXT or RUSSIAN.TXT in %s/files/locale", assets);
         goto fail;
     }
     if (load_buttons(f, err, n) || load_fonts(f, err, n) || wire_fonts(f, err, n))
