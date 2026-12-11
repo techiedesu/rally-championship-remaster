@@ -26,6 +26,7 @@
 #include "vfs.h"
 #include "x86vm.h"
 
+#include <ctype.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -415,6 +416,7 @@ struct fe {
     /* the platform under the original's save code - the file layer's
      * primitives (0x00402BCD..0x00402C5A), VirtualAlloc (0x004028FF) */
     vfs        inst;                         /* the install's own var\, read only */
+    struct save_scan *boot_scan;
     int        writes;                       /* 0: an open for write fails       */
     int        no_read;                      /* var\ral.dat / hst.dat are absent */
     plat_file *fh[4];
@@ -1721,6 +1723,60 @@ static int is_user_path(const char *p)
     return !b[i];
 }
 
+enum { SAVE_SCAN_BUCKETS = 4096 };
+
+struct save_scan {
+    uint64_t present[SAVE_SCAN_BUCKETS / 64];
+    char parent[64];
+    int readable;
+};
+
+static unsigned save_bucket(const char *entry)
+{
+    uint32_t hash = 2166136261u;
+    for (; *entry; entry++)
+        hash = (hash ^ (unsigned)tolower((unsigned char)*entry)) * 16777619u;
+    return hash & (SAVE_SCAN_BUCKETS - 1);
+}
+
+static int scan_savedata(struct save_scan *scan, const vfs *fs)
+{
+    char path[1100];
+    plat_dir *dir;
+    const char *entry;
+    if (vfs_resolve_dir(fs, scan->parent, path, sizeof path) != 0) return 1;
+    dir = plat_dir_open(path);
+    if (!dir) return 0;
+    while ((entry = plat_dir_next(dir)) != NULL) {
+        unsigned b = save_bucket(entry);
+        scan->present[b / 64] |= UINT64_C(1) << (b % 64);
+    }
+    plat_dir_close(dir);
+    return 1;
+}
+
+/* A hash hit still goes through VFS for spelling and profile precedence. */
+static int boot_file_may_exist(fe *f, const char *name)
+{
+    struct save_scan *scan = f->boot_scan;
+    const char *sep = NULL, *p;
+    size_t n;
+    unsigned b;
+    if (!scan || (name[0] | 0x20) != 's') return 1;
+    for (p = name; *p; p++)
+        if (*p == '\\' || *p == '/') sep = p;
+    if (!sep) return 1;
+    n = (size_t)(sep - name);
+    if (scan->parent[n] || memcmp(scan->parent, name, n) != 0) {
+        memcpy(scan->parent, name, n);
+        scan->parent[n] = '\0';
+        memset(scan->present, 0, sizeof scan->present);
+        scan->readable = scan_savedata(scan, &f->fs) && scan_savedata(scan, &f->inst);
+    }
+    b = save_bucket(sep + 1);
+    return !scan->readable || (scan->present[b / 64] >> (b % 64) & UINT64_C(1));
+}
+
 /* 0x00402BCD: EAX the game's path, EBX the mode (the table 0x004DB6D2: 0
  * read an existing file, 1 write a new one over any old, 2 write only a new
  * one, 3 both) -> EAX the handle, CF = failure (CreateFileA's -1). */
@@ -1735,7 +1791,7 @@ static void vh_fopen(vm *v, uint32_t r[8], void *ud)
     for (k = 0; k < 4 && f->fh[k]; k++) {}
     if (k < 4 && mode == 0) {
         int dat = !strcmp(name, "var\\ral.dat") || !strcmp(name, "var\\hst.dat");
-        if (!(dat && f->no_read)) {
+        if (!(dat && f->no_read) && (!user || boot_file_may_exist(f, name))) {
             if (vfs_resolve(&f->fs, name, path, sizeof path) == 0 ||
                 (user && vfs_resolve(&f->inst, name, path, sizeof path) == 0))
                 h = plat_file_open(path, 0);
@@ -5510,6 +5566,7 @@ int fe_load_saves(fe *f, int read)
 {
     int had;
     char path[1100];
+    struct save_scan scan = {0};
     if (!ensure_vm(f)) return 0;
     f->no_read = !read;
     had = read && (vfs_resolve(&f->fs, "var\\ral.dat", path, sizeof path) == 0 ||
@@ -5535,7 +5592,9 @@ int fe_load_saves(fe *f, int read)
     vm_hook(f->vm, 0x00478F6B, vh_nop, f);
     vm_hook(f->vm, 0x00478799, vh_nop, f);
     f->vm_bad = 0;                               /* each says why it stopped */
+    f->boot_scan = &scan;
     boot_run(f, 0x00411013, fel_boot_411013, "FUN_00411013 (the boot's readers)");
+    f->boot_scan = NULL;
     f->vm_bad = 0;
     boot_run(f, 0x00478937, fel_boot_478937, "FUN_00478937 (the main menu's entry)");
     f->no_read = 0;
