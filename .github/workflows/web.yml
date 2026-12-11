@@ -1,0 +1,31 @@
+name: Web quality
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  web:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: npm run lint:web
+      - run: node --test web/assets.test.mjs
+      - name: Check shell scripts
+        run: git ls-files -z '*.sh' | xargs -0 -r shellcheck --severity=warning
+      - name: Build WebAssembly
+        run: |
+          docker run --rm --volume "$PWD:/src" --workdir /src emscripten/emsdk:4.0.23 sh -ec '
+            CMAKE_BUILD_PARALLEL_LEVEL=2 python3 web/build.py
+            test -s web/dist/game/rally.js
+            test -s web/dist/game/rally.wasm
+          '
