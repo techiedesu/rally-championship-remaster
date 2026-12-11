@@ -4009,6 +4009,7 @@ int main(int argc, char **argv)
     if (o.fullscreen < 0)
         o.fullscreen = (!o.replay && !o.stage_given) ? 1 : 0;
     cfg.app_name = "rally";
+    cfg.window_title = "Rally Championship Remaster";
     cfg.log_path = NULL;
     cfg.want_fullscreen = o.fullscreen;
     /* U1: a fake-clock run hears on its own clock, not the host's device */

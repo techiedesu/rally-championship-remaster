@@ -84,6 +84,7 @@ static int            g_audio_ok;
 static int            g_audio_clocked; /* plat_config.audio_clock: no device */
 static SDL_GameController *g_pad;  /* the pad, hot-plugged */
 static const char    *g_app_name = "rally";
+static const char    *g_window_title;
 
 /* present pacing (plat_video_set_vsync).  g_vsync is what the caller
  * asked for; g_swap_interval what the driver accepted (-1 adaptive, 1, or 0
@@ -170,6 +171,7 @@ int plat_init(const plat_config *cfg)
     if (cfg && cfg->app_name) {
         g_app_name = cfg->app_name;
     }
+    g_window_title = cfg && cfg->window_title ? cfg->window_title : g_app_name;
     g_fullscreen = cfg ? cfg->want_fullscreen : 0;
 #if defined(_WIN32)
     if (g_log == stderr) {
@@ -314,7 +316,7 @@ int plat_video_set_mode(int width, int height, int bpp, int fullscreen)
     }
 
     plat_gl_profile();
-    g_window = SDL_CreateWindow(g_app_name,
+    g_window = SDL_CreateWindow(g_window_title,
                                 SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
                                 width, height, flags);
     if (!g_window) {

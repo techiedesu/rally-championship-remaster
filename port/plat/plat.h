@@ -57,6 +57,7 @@ extern "C" {
 
 typedef struct {
     const char *app_name;
+    const char *window_title;
     const char *log_path;         /* the game's own log; keep the tag format */
     int         want_fullscreen;
     int         audio_clock;      /* a fake-clock run: no audio device; the
