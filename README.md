@@ -89,6 +89,8 @@ your device, the release version, and (if possible) the log file (see
 Alt+Enter switches between fullscreen and a window. Your saves are kept in the
 game folder's `var\` folder, as in the original. If something goes wrong, look
 at `rally.log` next to `rally.exe`.
+The startup videos play from your game data. Press Enter, Space or Esc to skip
+them, or start with `--no-intro`.
 
 In menus, use the arrows or WASD to navigate, Enter or Space to select, and Esc to go back.
 

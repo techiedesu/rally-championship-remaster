@@ -75,6 +75,7 @@ cp LICENSE                                   "$WZ/licenses/LICENSE-rally-champio
 cp overrides/LICENSE                         "$WZ/licenses/LICENSE-overrides.txt"
 cp port/third_party/miniaudio/LICENSE        "$WZ/licenses/LICENSE-miniaudio.txt"
 sed -n '/^This software is available under 2 licenses/,$p' port/third_party/stb/stb_image.h > "$WZ/licenses/LICENSE-stb_image.txt"
+cp port/third_party/pl_mpeg/LICENSE          "$WZ/licenses/LICENSE-pl_mpeg.txt"
 cp "$MINGW/COPYING.txt"                      "$WZ/licenses/LICENSE-SDL2.txt"
 cat > "$WZ/README.txt" <<EOF
 Rally Championship Remaster $VER - Windows 10/11, 64-bit
@@ -108,6 +109,7 @@ cp LICENSE                                   "$LZ/licenses/LICENSE-rally-champio
 cp overrides/LICENSE                         "$LZ/licenses/LICENSE-overrides.txt"
 cp port/third_party/miniaudio/LICENSE        "$LZ/licenses/LICENSE-miniaudio.txt"
 sed -n '/^This software is available under 2 licenses/,$p' port/third_party/stb/stb_image.h > "$LZ/licenses/LICENSE-stb_image.txt"
+cp port/third_party/pl_mpeg/LICENSE          "$LZ/licenses/LICENSE-pl_mpeg.txt"
 SDLPKG=$(dpkg -S "$(readlink -f "$SDLSO")" 2>/dev/null | cut -d: -f1 | head -1)
 if [ -n "$SDLPKG" ] && [ -f "/usr/share/doc/$SDLPKG/copyright" ]; then
   cp "/usr/share/doc/$SDLPKG/copyright" "$LZ/licenses/LICENSE-SDL2.txt"

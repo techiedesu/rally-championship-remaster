@@ -35,8 +35,9 @@ add_executable(rally rally.c vfs.c vfs.h camview.c camview.h
                spray.c spray.h spray_draw.c spray_draw.h
                fireworks.c fireworks.h fireworks_draw.c fireworks_draw.h
                sun.c sun.h carshadow.c carshadow.h rplrec.c rplrec.h
-               portcfg.c portcfg.h)
+               portcfg.c portcfg.h intro.c intro.h)
 target_include_directories(rally PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+target_include_directories(rally SYSTEM PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../third_party/pl_mpeg)
 if(RALLY_INTERP)
   target_compile_definitions(rally PRIVATE RALLY_INTERP=1)
 endif()

@@ -71,6 +71,7 @@ cp LICENSE                            "$ST/licenses/LICENSE-rally-championship-r
 cp overrides/LICENSE                  "$ST/licenses/LICENSE-overrides.txt"
 cp port/third_party/miniaudio/LICENSE "$ST/licenses/LICENSE-miniaudio.txt"
 sed -n '/^This software is available under 2 licenses/,$p' port/third_party/stb/stb_image.h > "$ST/licenses/LICENSE-stb_image.txt"
+cp port/third_party/pl_mpeg/LICENSE     "$ST/licenses/LICENSE-pl_mpeg.txt"
 SDLLIC=$(find "$(brew --prefix sdl2)/" -maxdepth 1 \( -name 'LICENSE*' -o -name 'COPYING*' \) | head -1)
 [ -n "$SDLLIC" ] || { echo "release-macos: SDL2's licence not found under $(brew --prefix sdl2)"; exit 1; }
 cp "$SDLLIC" "$ST/licenses/LICENSE-SDL2.txt"

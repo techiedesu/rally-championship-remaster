@@ -101,6 +101,7 @@
 #include "wav.h"
 #include "camera.h"
 #include "camview.h"
+#include "intro.h"
 #include "lexicon.h"
 #include "viewer_keys.h"
 #include "car_input.h"
@@ -170,6 +171,7 @@ typedef struct {
     int         no_ral_dat;        /* --no-ral-dat: the image's players only */
     const char *user_dir;          /* --user-dir: var\ and savedata\ */
     int         no_save;           /* --no-save: nothing written     */
+    int         no_intro;
     const char *record;            /* --record FILE: the race's replay */
     const char *view;              /* --view FILE: play a replay       */
     long        view_start;        /* --view-start N: begin at chunk N          */
@@ -3665,6 +3667,7 @@ static void usage(void)
         "                      hd_textures=1 keeps it on); --no-hd-textures off\n"
         "  --no-save           write nothing (a --menu-keys script writes only\n"
         "                      with --user-dir)\n"
+        "  --no-intro          skip the startup videos\n"
         "  --no-quit-confirm   the main menu quits at once, as the original's\n"
         "                      (default: the EXIT GAME screen is asked first)\n"
         "  --quit-confirm      ask it in a --menu-keys script too (they never do)\n"
@@ -3861,6 +3864,7 @@ static int parse(int argc, char **argv, options *o)
         else if (strcmp(a, "--live") == 0) o->live = 1;
         else if (strcmp(a, "--no-ral-dat") == 0) o->no_ral_dat = 1;
         else if (strcmp(a, "--no-save") == 0) o->no_save = 1;
+        else if (strcmp(a, "--no-intro") == 0) o->no_intro = 1;
         else if (strcmp(a, "--no-record") == 0) o->no_record = 1;
         else if (strcmp(a, "--unlock-a8") == 0) o->unlock_a8 = 1;       
         else if (strcmp(a, "--hd-textures") == 0) o->hd_textures = 1;   
@@ -4044,6 +4048,12 @@ int main(int argc, char **argv)
         G.video = plat_video_ok();
         if (!G.video) fprintf(stderr, "rally: no drawable surface - running "
                                       "without a picture\n");
+    }
+    if (G.video && !o.no_intro && o.finish < 0 && !o.replay && !o.stage_given &&
+        !o.menu_keys && !o.menu_shot && !o.vm_census && !o.frame_ms && !o.jitter &&
+        intro_play(o.assets, G.w, G.h, o.nosound)) {
+        plat_shutdown();
+        return 0;
     }
     G.gearbox = o.gearbox;
     {

@@ -121,7 +121,18 @@ itself. The most useful options:
 | `--windowed`, `--fullscreen` | start in a window, or fullscreen; Alt+Enter switches |
 | `--window WxH` | the game's resolution (default 800x600). Wider resolutions, such as `1920x1080`, show more of the race to either side without stretching the menus or HUD. |
 | `--no-vsync` | don't pace the frame rate to the display |
+| `--no-intro` | skip startup videos (Enter, Space or Esc also skips them during playback) |
 | `--nomusic`, `--nosound` | no music; no sound at all |
 | `--no-save` | don't write anything to `var/` (for testing) |
 
 The full list, including the developer options, is in `port/game/rally.c`.
+
+The game plays the MPEG videos in `Files/FMV` directly, without FFmpeg. To
+include the optional publisher logo from the Indeo AVI, run this once from the
+game data folder:
+
+```sh
+ffmpeg -n -i Files/FMV/ALLOGO.AVI -an -c:v mpeg1video -q:v 3 -f mpeg Files/FMV/ALLOGO.MPG
+```
+
+Keep the converted clip with your local game data, not in the repository.

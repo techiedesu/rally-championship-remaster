@@ -81,6 +81,7 @@ cp "$REPO/port/third_party/miniaudio/LICENSE"     "$G/licenses/LICENSE-miniaudio
 sed -n '/^This software is available under 2 licenses/,$p' \
     "$REPO/port/third_party/stb/stb_image.h"      > "$G/licenses/LICENSE-stb_image.txt"
 [ -s "$G/licenses/LICENSE-stb_image.txt" ] || die "could not extract stb_image's licence"
+cp "$REPO/port/third_party/pl_mpeg/LICENSE"       "$G/licenses/LICENSE-pl_mpeg.txt"
 # reference copies inside the port folder, as other ports keep them
 cp "$PM/README.md" "$PM/gameinfo.xml" "$PM/port.json" "$G/"
 
