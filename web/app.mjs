@@ -1,36 +1,46 @@
-import { planGameFiles } from "./assets.mjs";
+import { planGameFiles, streamedGameFiles } from "./assets.mjs";
 
 const folderInput = document.querySelector("#game-folder");
 const launchButton = document.querySelector("#launch");
 const reloadButton = document.querySelector("#reload");
 const canvas = document.querySelector("#canvas");
+const renderResolution = `${canvas.width}x${canvas.height}`;
 const selection = document.querySelector("#selection");
 const status = document.querySelector("#status");
 const progress = document.querySelector("#progress");
 const output = document.querySelector("#output");
+const percent = document.querySelector("#percent");
 
 let plan;
 let state = "waiting";
+const local = document.body.hasAttribute("data-local-assets");
 const lines = [];
 
 function report(message) {
   status.textContent = message;
 }
 
+
+function showPhase(phase) {
+  state = phase;
+  document.body.dataset.phase = phase;
+}
 function log(...parts) {
   lines.push(parts.join(" "));
   if (lines.length > 120) {
     lines.shift();
   }
-  output.textContent = lines.join("\n");
-  output.scrollTop = output.scrollHeight;
+  if (state !== "playing") {
+    output.textContent = lines.join("\n");
+    output.scrollTop = output.scrollHeight;
+  }
 }
 
 function fail(error) {
   if (state === "failed") {
     return;
   }
-  state = "failed";
+  showPhase("failed");
   const message = error instanceof Error ? error.message : String(error);
   report(`Could not launch: ${message}`);
   log(message);
@@ -57,9 +67,10 @@ async function stageFiles(FS, selected) {
   FS.mkdir("/rally-user");
   directories.add("/rally-data");
   directories.add("/rally-user");
-  progress.hidden = false;
-  progress.max = selected.totalBytes || selected.files.length;
+  progress.max = selected.totalBytes;
   progress.value = 0;
+  percent.textContent = "0%";
+  report("Loading game resources");
 
   let stagedBytes = 0;
   let lastReportedBytes = 0;
@@ -70,22 +81,30 @@ async function stageFiles(FS, selected) {
     const count = index + 1;
     if (count === 1 || count === selected.files.length || count % 32 === 0 || stagedBytes - lastReportedBytes >= 8 * 1024 * 1024) {
       lastReportedBytes = stagedBytes;
-      progress.value = selected.totalBytes ? stagedBytes : count;
-      report(`Loading local files: ${count}/${selected.files.length} (${(stagedBytes / 1048576).toFixed(1)} / ${(selected.totalBytes / 1048576).toFixed(1)} MiB)`);
+      progress.value = stagedBytes;
+      percent.textContent = `${Math.floor(stagedBytes * 100 / selected.totalBytes)}%`;
       await new Promise((resolve) => setTimeout(resolve, 0));
     }
   }
-  progress.hidden = true;
+}
+
+async function localPlan() {
+  const [manifest, data] = await Promise.all([fetch("./local-assets.json"), fetch("./local-assets.bin")]);
+  if (!manifest.ok || !data.ok || !data.body) {
+    throw new Error("Cannot read local game resources.");
+  }
+  return planGameFiles(streamedGameFiles(await manifest.json(), data.body));
 }
 
 async function launch() {
-  if (state !== "ready" || !plan) {
+  if (state !== "ready") {
     return;
   }
-  state = "loading";
+  showPhase("loading");
   folderInput.disabled = true;
   launchButton.disabled = true;
-  report("Loading game engine…");
+  progress.removeAttribute("value");
+  report("Starting game engine");
 
   try {
     const { default: createRallyModule } = await import("./game/rally.js");
@@ -96,9 +115,9 @@ async function launch() {
       printErr: (...parts) => log(...parts),
       onExit: (code) => {
         if (state !== "failed") {
-          state = "exited";
-          report(code === 0 ? "Game exited. Reload to select and play again." : `Game exited with code ${code}. Check the output below, then reload.`);
-          progress.hidden = true;
+          showPhase("exited");
+          output.textContent = lines.join("\n");
+          report(code === 0 ? "Game exited. Reload to play again." : `Game exited with code ${code}.`);
         }
       },
       onAbort: (reason) => fail(reason),
@@ -106,15 +125,19 @@ async function launch() {
     if (state === "failed") {
       return;
     }
-    report("Preparing your local game files…");
-    await stageFiles(module.FS, plan);
-    state = "playing";
-    report("Playing. Click the game or press Tab to focus it; reload to choose another folder.");
+    await stageFiles(module.FS, local ? await localPlan() : plan);
+    showPhase("playing");
     canvas.focus();
-    module.callMain(["--assets", "/rally-data", "--user-dir", "/rally-user", "--window", "800x600", "--windowed", "--no-vsync"]);
+    module.callMain(["--assets", "/rally-data", "--user-dir", "/rally-user", "--window", renderResolution, "--windowed"]);
   } catch (error) {
     fail(error);
   }
+}
+
+if (local) {
+  showPhase("ready");
+  launchButton.disabled = false;
+  report("Local game files are ready.");
 }
 
 folderInput.addEventListener("change", () => {

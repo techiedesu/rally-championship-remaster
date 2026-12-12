@@ -28,7 +28,7 @@ button:focus-visible, input:focus-visible, canvas:focus-visible, a:focus-visible
 #status { font-weight: 600; }
 progress { width: 100%; height: 1rem; accent-color: #ffcf65; }
 .screen { background: #080b10; border: 1px solid #354354; border-radius: .6rem; overflow: hidden; margin-bottom: 1rem; display: grid; place-items: center; }
-canvas { display: block; width: min(100%, 800px); aspect-ratio: 4 / 3; background: #080b10; }
+canvas { display: block; width: min(100%, 1280px); aspect-ratio: 16 / 9; background: #080b10; }
 .diagnostics { padding: .75rem 1.25rem; }
 summary { cursor: pointer; font-weight: 700; }
 pre { max-height: 15rem; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; color: #d1dce7; }
@@ -36,3 +36,38 @@ footer { color: #bec9d5; font-size: .9rem; }
 footer code, li code { background: #263545; padding: .1rem .25rem; border-radius: .2rem; }
 a { color: #9bd6ff; }
 @media (max-width: 600px) { main { width: min(100% - 1rem, 1024px); } .panel { padding: 1rem; } .buttons button { width: 100%; } }
+
+.folder-picker { display: grid; gap: .5rem; }
+[data-local-assets] .folder-picker, .load-meter, .screen { display: none; }
+
+[data-phase="loading"] main, [data-phase="playing"] main {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+}
+
+[data-phase="loading"] main {
+  display: grid;
+  align-content: center;
+  padding: 1.5rem;
+  background: radial-gradient(ellipse at 42% 65%, #243952 0, #101620 55%, #090e16 100%);
+}
+
+[data-phase="loading"] header, [data-phase="loading"] section.panel { width: min(100%, 34rem); margin-inline: auto; }
+[data-phase="loading"] header { padding-bottom: .75rem; border-top: 4px solid #ffcf65; }
+[data-phase="loading"] header > p:last-child, [data-phase="loading"] #setup-title,
+[data-phase="loading"] .controls, [data-phase="loading"] .diagnostics,
+[data-phase="loading"] footer { display: none; }
+[data-phase="loading"] section.panel { padding: .5rem 0 0; border: 0; background: transparent; }
+[data-phase="loading"] .load-meter { display: flex; align-items: center; gap: 1rem; }
+[data-phase="loading"] progress { appearance: none; flex: 1; height: .4rem; border: 0; }
+progress::-webkit-progress-bar { background: #394b60; border-radius: 1rem; }
+progress::-webkit-progress-value { background: #ffcf65; border-radius: 1rem; }
+progress::-moz-progress-bar { background: #ffcf65; border-radius: 1rem; }
+#percent { min-width: 4ch; font-variant-numeric: tabular-nums; color: #ffcf65; }
+
+[data-phase="playing"] main > :not(.screen) { display: none; }
+[data-phase="playing"] .screen { display: block; height: 100%; margin: 0; border: 0; border-radius: 0; background: #000; }
+[data-phase="playing"] canvas { width: 100%; height: 100%; object-fit: contain; outline: 0; touch-action: none; }

@@ -92,3 +92,46 @@ export function planGameFiles(fileList) {
 
   return { folder, files, assetCount, skippedCount, totalBytes };
 }
+
+export function streamedGameFiles(entries, stream) {
+  const reader = stream.getReader();
+  let chunk = new Uint8Array();
+  let offset = 0;
+  let next = 0;
+
+  async function read(index) {
+    if (index < next) {
+      throw new Error("Local resource stream is out of order.");
+    }
+    let result;
+    for (; next <= index; next++) {
+      let remaining = entries[next][1];
+      if (next === index) {
+        result = new Uint8Array(remaining);
+      }
+      while (remaining > 0) {
+        if (offset === chunk.length) {
+          const part = await reader.read();
+          if (part.done) {
+            throw new Error(`Local resource stream ended while reading ${entries[next][0]}.`);
+          }
+          chunk = part.value;
+          offset = 0;
+        }
+        const count = Math.min(remaining, chunk.length - offset);
+        if (result) {
+          result.set(chunk.subarray(offset, offset + count), result.length - remaining);
+        }
+        offset += count;
+        remaining -= count;
+      }
+    }
+    return result.buffer;
+  }
+
+  return entries.map(([path, size], index) => ({
+    webkitRelativePath: `Local/${path}`,
+    size,
+    arrayBuffer: () => read(index),
+  }));
+}

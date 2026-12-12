@@ -17,15 +17,12 @@
 
     <section class="panel" aria-labelledby="setup-title">
       <h2 id="setup-title">Load your game</h2>
-      <ol>
-        <li>Extract your own game files to a folder containing <code>RAL.EXE</code> and <code>FILES/</code>; <code>VAR/</code> is optional for existing saves. Choose the extracted folder, not an ISO or ZIP.</li>
-        <li>Wait for the folder check, then select <strong>Launch game</strong>. Loading approximately 600 MiB can take time and needs free browser memory.</li>
-        <li>Click the game screen to focus keyboard controls. Arrow keys or WASD move in menus; Enter or Space selects; Esc goes back.</li>
-      </ol>
       <div class="controls">
-        <label for="game-folder">Choose extracted game folder</label>
-        <input id="game-folder" type="file" webkitdirectory multiple aria-describedby="folder-help">
-        <p id="folder-help" class="hint">Your files stay in browser memory. Changes to saves are lost on reload; this build does not export them.</p>
+        <div class="folder-picker">
+          <label for="game-folder">Choose your game folder</label>
+          <input id="game-folder" type="file" webkitdirectory multiple aria-describedby="folder-help">
+          <p id="folder-help" class="hint">Select the extracted folder containing <code>RAL.EXE</code> and <code>FILES/</code>.</p>
+        </div>
         <p id="selection" class="selection" aria-live="polite"></p>
         <div class="buttons">
           <button id="launch" type="button" disabled>Launch game</button>
@@ -33,11 +30,14 @@
         </div>
       </div>
       <p id="status" role="status" aria-live="polite">Choose your extracted game folder to continue.</p>
-      <progress id="progress" hidden aria-label="Local file loading progress"></progress>
+      <div class="load-meter">
+        <progress id="progress" max="1" value="0" aria-label="Local file loading progress"></progress>
+        <span id="percent" aria-hidden="true"></span>
+      </div>
     </section>
 
     <section class="screen" aria-label="Game screen">
-      <canvas id="canvas" width="800" height="600" tabindex="0" aria-label="Rally Championship Remaster game screen">Your browser needs canvas and WebAssembly support to play.</canvas>
+      <canvas id="canvas" width="1280" height="720" tabindex="0" aria-label="Rally Championship Remaster game screen">Your browser needs canvas and WebAssembly support to play.</canvas>
     </section>
 
     <details class="panel diagnostics">
