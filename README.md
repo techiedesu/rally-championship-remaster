@@ -1,7 +1,7 @@
 # Rally Championship Remaster
 
 **A modern, playable reimplementation of Mobil 1 Rally Championship (1999)**
-for Windows, Linux, Linux handhelds and Android.
+for Windows, Linux, Linux handhelds, Android, and the [browser](#web-browser).
 
 Mobil 1 Rally Championship (1999) is a rally game with long point-to-point
 stages and cars that feel like they weigh something. This project rebuilds it
@@ -175,6 +175,28 @@ On the tested Mali-G77 driver, the renderer automatically works around scenery
 holes caused by discarded fragments occluding later draws. On other devices
 running OpenGL ES 3, a shell launcher can opt in with `RALLY_GL_LATE_DEPTH=1`
 if the same issue occurs. `RALLY_GL_LATE_DEPTH=0` disables the workaround.
+
+### Web browser
+
+The browser build uses WebAssembly and WebGL. It needs the extracted files
+from your own copy of the game: a folder containing `RAL.EXE` and `FILES/`.
+The original files are not included in the web build.
+
+Activate the Emscripten SDK (tested with 4.0.23) and install CMake and Python 3.
+From the repository root, build and serve the site:
+
+```sh
+python web/build.py
+python web/serve.py
+```
+
+Open <http://127.0.0.1:8000/> and select your game folder. To skip the folder
+picker on your own computer, run `python web/serve.py --assets /path/to/game`
+instead. The server listens only on loopback.
+
+Press Enter or tap the start screen after loading to enable audio. Use the
+fullscreen button or Alt+Enter to toggle fullscreen. Saves stay in the
+current browser profile; clearing site data removes them.
 
 ### Reporting a problem
 
