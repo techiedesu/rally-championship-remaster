@@ -6,6 +6,9 @@ const launchButton = document.querySelector("#launch");
 const reloadButton = document.querySelector("#reload");
 const enterButton = document.querySelector("#game-enter");
 const canvas = document.querySelector("#canvas");
+const fullscreenButton = document.querySelector("#fullscreen");
+const screen = canvas.parentElement;
+fullscreenButton.hidden = !document.fullscreenEnabled;
 const selection = document.querySelector("#selection");
 const status = document.querySelector("#status");
 const progress = document.querySelector("#progress");
@@ -284,8 +287,30 @@ reloadButton.addEventListener("click", () => {
 });
 canvas.addEventListener("pointerdown", () => canvas.focus());
 enterButton.addEventListener("click", startGame);
+function toggleFullscreen() {
+  const transition = document.fullscreenElement ? document.exitFullscreen() : screen.requestFullscreen();
+  transition.catch((error) => console.warn("Could not switch fullscreen mode", error));
+}
+
+fullscreenButton.addEventListener("click", toggleFullscreen);
+document.addEventListener("fullscreenchange", () => {
+  const active = document.fullscreenElement === screen;
+  fullscreenButton.setAttribute("aria-pressed", String(active));
+  fullscreenButton.title = active ? "Выйти из полноэкранного режима (Alt+Enter)" : "На весь экран (Alt+Enter)";
+  if (state === "playing") {
+    canvas.focus();
+  }
+});
 window.addEventListener("keydown", (event) => {
-  if (event.key === "Enter" && (state === "armed" || enterHeld)) {
+  if (state === "playing" && document.fullscreenEnabled && event.altKey && event.key === "Enter") {
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    if (!event.repeat) {
+      toggleFullscreen();
+    }
+    return;
+  }
+  if (event.key === "Enter" && ((!event.altKey && state === "armed") || enterHeld)) {
     event.preventDefault();
     event.stopImmediatePropagation();
     if (!enterHeld && !event.repeat) {

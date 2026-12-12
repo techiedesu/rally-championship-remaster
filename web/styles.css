@@ -72,6 +72,23 @@ progress::-moz-progress-bar { background: #ffcf65; border-radius: 1rem; }
 [data-phase="playing"] .screen { display: block; height: 100%; margin: 0; border: 0; border-radius: 0; background: #000; }
 [data-phase="playing"] canvas { width: 100%; height: 100%; outline: 0; touch-action: none; }
 
+#fullscreen { display: none; }
+[data-phase="playing"] #fullscreen:not([hidden]) {
+  display: grid;
+  place-items: center;
+  position: absolute;
+  inset: max(2.75rem, env(safe-area-inset-top)) max(.6rem, env(safe-area-inset-right)) auto auto;
+  width: 2.25rem;
+  height: 2.25rem;
+  padding: .45rem;
+  border-color: #bac8ec70;
+  background: #10152ddd;
+  opacity: .65;
+}
+[data-phase="playing"] #fullscreen:is(:hover, :focus-visible) { opacity: 1; background: #152548; }
+#fullscreen svg { width: 100%; height: 100%; }
+#fullscreen[aria-pressed="false"] .collapse, #fullscreen[aria-pressed="true"] .expand { display: none; }
+
 body[data-local-assets] { background: #000; overflow: hidden; }
 body[data-local-assets] main { position: fixed; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; background: #000; }
 body[data-local-assets] main > :not(.screen) { display: none; }
