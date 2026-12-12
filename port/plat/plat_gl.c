@@ -531,11 +531,9 @@ static float     g_aniso = -1.0f;
 static void (PLAT_GLAPI *gl_TexParameterf)(plgl_enum, plgl_enum, float);
 static plat_tex  g_next_tex = 1;
 
-/* the letterbox.  g_fbo_ok: the entry points resolved and the
- * off-screen frame was built; g_fbo_on: this frame is being drawn into it
- * (the window is not the game's size).  Built once, at the game's size, the
- * first time the window differs - so a window that IS the game's size (every
- * gate, and the handheld at its panel's size) never builds it at all. */
+/* Native letterboxing: g_fbo_ok means the off-screen frame was built, and
+ * g_fbo_on means this frame is drawn there. Web draws into the drawable itself,
+ * so a resize never needs another framebuffer or GL context. */
 static int       g_fbo_ok, g_fbo_tried, g_fbo_on;
 static plgl_uint g_fbo, g_fbo_tex, g_fbo_depth, g_blit_prog, g_blit_vbo;
 static plgl_int  u_blit_src;
@@ -921,7 +919,13 @@ static void fbo_select(int dw, int dh)
     int w = 0, h = 0, want;
 
     plat_video_get_mode(&w, &h, NULL);
+#ifdef __EMSCRIPTEN__
+    (void)dw;
+    (void)dh;
+    want = 0; /* Web draws at the drawable's size, including touch controls. */
+#else
     want = dw > 0 && dh > 0 && (dw != w || dh != h || plat_touch_view(NULL, NULL, NULL));
+#endif
     if (want && !g_fbo_tried) {
         g_fbo_tried = 1;
         g_fbo_ok = fbo_build(w, h);
@@ -1029,15 +1033,10 @@ static int gfx_ready(void)
     return 1;
 }
 
-/* plat_video_present's two halves, either side of the swap.  The
- * game's frame is in the off-screen frame at the game's size; this draws it
- * into the window, scaled to fit with its aspect kept (black bars), and then
- * gives back every piece of GL state it touched - the four capabilities, the
- * program, the texture, the vertex buffer and the attribute arrays - because
- * plat_gfx_set_state's shadow filter means the game never re-states a value it
- * believes is already set (the HUD overlay's lesson, plat_gfx_state_restore).
- * The frame's own pixels are never scaled: plat_gfx_read_frame and a
- * screenshot read the off-screen frame, at the game's size. */
+/* plat_video_present's two halves, either side of the swap. Native renders
+ * off-screen when needed, blits to the window with the game's aspect, then
+ * restores the GL state its blit and touch controls changed. Web renders into
+ * the drawable at its own size and only composites the touch controls. */
 static plgl_boolean g_saved_cap[4];
 static const plgl_enum g_caps[4] = { GL_SCISSOR_TEST, GL_DEPTH_TEST, GL_BLEND,
                                      GL_CULL_FACE };
@@ -1045,10 +1044,8 @@ static int g_blitted;
 
 
 /* ---- the touch controls' overlay -------------------------------------------
- * Drawn into the window after the letterbox blit (plat_gl_present_begin), in
- * window pixels, over the picture and the black bars alike.  One flat-colour
- * program of its own, client-side vertices; the layout is plat_touch.c's, the
- * same that plat_sdl2.c tests fingers against. */
+ * Drawn in drawable pixels, over the native letterbox blit or directly over
+ * the browser game frame. plat_touch.c supplies the same layout for hitboxes. */
 static const char *OV_VS_SRC =
 "#ifdef GL_ES\n"
 "precision highp float;\n"
@@ -1165,7 +1162,7 @@ static void ov_draw(int dw, int dh)
 {
     touch_btn b[TOUCH_MAX_BTN];
     unsigned lit = 0;
-    float steer = 0.0f, u = (float)dh / 10.0f;
+    float steer = 0.0f, u = plat_touch_unit(dw, dh);
     int race = 0, n, i, blend_override;
 
     if (g_ov_failed || !plat_touch_view(&race, &lit, &steer)) return;
@@ -1209,39 +1206,47 @@ void plat_gl_present_begin(int dw, int dh)
     int w = 0, h = 0, rw, rh, i;
 
     g_blitted = 0;
-    if (!g_ready || !g_fbo_on || dw <= 0 || dh <= 0) {
+    if (!g_ready || dw <= 0 || dh <= 0 ||
+        (!g_fbo_on && !plat_touch_view(NULL, NULL, NULL))) {
         return;
     }
-    plat_video_get_mode(&w, &h, NULL);
-    env_off();      /* the blit's program has no env arrays */
+    env_off();      /* the overlay and blit's programs have no env arrays */
     for (i = 0; i < 4; i++) {
         g_saved_cap[i] = (plgl_boolean)g_cap_on[i];     /* was glIsEnabled */
         cap_set(g_caps[i], 0);
     }
-    glf.BindFramebuffer(GL_FRAMEBUFFER, 0);
-    gl.Viewport(0, 0, dw, dh);
-    gl.ClearColor(0.0f, 0.0f, 0.0f, 1.0f);
-    gl.Clear(GL_COLOR_BUFFER_BIT);
-    /* the largest rectangle of the game's aspect that fits */
-    if ((long)dw * h <= (long)dh * w) {
-        rw = dw;
-        rh = (int)((long)dw * h / w);
-    } else {
-        rh = dh;
-        rw = (int)((long)dh * w / h);
+    if (g_fbo_on) {
+        plat_video_get_mode(&w, &h, NULL);
+        glf.BindFramebuffer(GL_FRAMEBUFFER, 0);
+        gl.Viewport(0, 0, dw, dh);
+        gl.ClearColor(0.0f, 0.0f, 0.0f, 1.0f);
+        gl.Clear(GL_COLOR_BUFFER_BIT);
+        /* the largest rectangle of the game's aspect that fits */
+        if ((long)dw * h <= (long)dh * w) {
+            rw = dw;
+            rh = (int)((long)dw * h / w);
+        } else {
+            rh = dh;
+            rw = (int)((long)dh * w / h);
+        }
+        gl.Viewport((dw - rw) / 2, (dh - rh) / 2, rw, rh);
+        gl.UseProgram(g_blit_prog);
+        gl.BindTexture(GL_TEXTURE_2D, g_fbo_tex);
+        gl.BindBuffer(GL_ARRAY_BUFFER, g_blit_vbo);
+        glf.DisableVertexAttribArray(ATTR_DIFFUSE);
+        glf.DisableVertexAttribArray(ATTR_SPECULAR);
+        gl.VertexAttribPointer(ATTR_POS, 2, GL_FLOAT, GL_FALSE,
+                               (plgl_sizei)(4 * sizeof(plgl_float)), (const void *)0);
+        gl.VertexAttribPointer(ATTR_UV, 2, GL_FLOAT, GL_FALSE,
+                               (plgl_sizei)(4 * sizeof(plgl_float)),
+                               (const void *)(2 * sizeof(plgl_float)));
+        gl.DrawArrays(GL_TRIANGLE_STRIP, 0, 4);
     }
-    gl.Viewport((dw - rw) / 2, (dh - rh) / 2, rw, rh);
-    gl.UseProgram(g_blit_prog);
-    gl.BindTexture(GL_TEXTURE_2D, g_fbo_tex);
-    gl.BindBuffer(GL_ARRAY_BUFFER, g_blit_vbo);
-    glf.DisableVertexAttribArray(ATTR_DIFFUSE);
-    glf.DisableVertexAttribArray(ATTR_SPECULAR);
-    gl.VertexAttribPointer(ATTR_POS, 2, GL_FLOAT, GL_FALSE,
-                           (plgl_sizei)(4 * sizeof(plgl_float)), (const void *)0);
-    gl.VertexAttribPointer(ATTR_UV, 2, GL_FLOAT, GL_FALSE,
-                           (plgl_sizei)(4 * sizeof(plgl_float)),
-                           (const void *)(2 * sizeof(plgl_float)));
-    gl.DrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+    if (!g_fbo_on) {
+        gl.DisableVertexAttribArray(ATTR_DIFFUSE);
+        gl.DisableVertexAttribArray(ATTR_SPECULAR);
+        gl.DisableVertexAttribArray(ATTR_UV);
+    }
     ov_draw(dw, dh);
     g_blitted = 1;
 }
@@ -1264,6 +1269,7 @@ void plat_gl_present_end(int dw, int dh)
         gl.BindBuffer(GL_ARRAY_BUFFER, g_vbo);
         gl.EnableVertexAttribArray(ATTR_DIFFUSE);
         gl.EnableVertexAttribArray(ATTR_SPECULAR);
+        if (!g_fbo_on) gl.EnableVertexAttribArray(ATTR_UV);
         g_blitted = 0;
     }
     fbo_select(dw, dh);
@@ -1490,6 +1496,16 @@ void plat_video_frame_begin(void)
     if (!gfx_ready()) {
         return;
     }
+#ifdef __EMSCRIPTEN__
+    {
+        int w, h;
+        plat_video_get_mode(&w, &h, NULL);
+        if (w != (int)g_uval[U_VIEWPORT][0] || h != (int)g_uval[U_VIEWPORT][1]) {
+            fbo_select(w, h);
+            uni_set(U_VIEWPORT, (plgl_float)w, (plgl_float)h, 0.0f, 0.0f);
+        }
+    }
+#endif
     /* The original has no per-frame prologue at all: the DirectDraw blitter
      * owns the back buffer outside the scene and leaves no hole to clear.
      * A GL backend has no blitter yet, so it clears. This is the port's

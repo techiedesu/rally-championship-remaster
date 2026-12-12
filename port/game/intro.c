@@ -68,13 +68,27 @@ out:
     return sample;
 }
 
-static void draw_video(plat_tex tex, int w, int h)
+static void draw_video(plat_tex tex, int w, int h, int source_w, int source_h)
 {
-    plat_vertex v[4] = {
-        { 0, 0, 0, 1, 0xffffffffu, 0, 0, 0 },
-        { w, 0, 0, 1, 0xffffffffu, 0, 1, 0 },
-        { w, h, 0, 1, 0xffffffffu, 0, 1, 1 },
-        { 0, h, 0, 1, 0xffffffffu, 0, 0, 1 }
+    float u = 0.0f, v = 0.0f;
+#ifdef __EMSCRIPTEN__
+    plat_video_sync_size(&w, &h);
+    {
+        float frame_aspect = (float)w / (float)h;
+        float video_aspect = (float)source_w / (float)source_h;
+        if (frame_aspect > video_aspect)
+            v = (1.0f - video_aspect / frame_aspect) * 0.5f;
+        else
+            u = (1.0f - frame_aspect / video_aspect) * 0.5f;
+    }
+#else
+    (void)source_w; (void)source_h;
+#endif
+    plat_vertex quad[4] = {
+        { 0, 0, 0, 1, 0xffffffffu, 0, u, v },
+        { w, 0, 0, 1, 0xffffffffu, 0, 1.0f - u, v },
+        { w, h, 0, 1, 0xffffffffu, 0, 1.0f - u, 1.0f - v },
+        { 0, h, 0, 1, 0xffffffffu, 0, u, 1.0f - v }
     };
     plat_video_frame_begin();
     plat_gfx_set_state(PLAT_RS_ZTEST, 0);
@@ -87,7 +101,7 @@ static void draw_video(plat_tex tex, int w, int h)
     plat_gfx_set_state(PLAT_RS_TEXMAG, 2);
     plat_gfx_set_state(PLAT_RS_TEXMIN, 2);
     plat_gfx_tex_bind(tex);
-    plat_gfx_draw(PLAT_PRIM_TRIANGLE_FAN, v, 4);
+    plat_gfx_draw(PLAT_PRIM_TRIANGLE_FAN, quad, 4);
     plat_video_present();
 }
 
@@ -149,7 +163,7 @@ static int play(const char *path, int w, int h, int silent)
         } else {
             plat_gfx_tex_update(tex, pixels);
         }
-        draw_video(tex, w, h);
+        draw_video(tex, w, h, width, height);
         frames++;
     }
     if (frames && result == INTRO_DONE)

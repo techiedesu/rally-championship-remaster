@@ -13,7 +13,7 @@ static void btn(touch_btn *b, int *n, float x, float y, float w, float h,
 
 int plat_touch_layout(int w, int h, int race, touch_btn out[TOUCH_MAX_BTN])
 {
-    float u = (float)h / 10.0f, W = (float)w, H = (float)h;
+    float u = plat_touch_unit(w, h), W = (float)w, H = (float)h;
     int n = 0;
 
     if (race == 2) {                 /* a yes / no question: big buttons */
@@ -56,7 +56,7 @@ void plat_touch_eval(const touch_finger *f, int nf, int w, int h, int race,
 {
     touch_btn b[TOUCH_MAX_BTN];
     int n = plat_touch_layout(w, h, race, b), i, k;
-    float u = (float)h / 10.0f, st = 0.0f;
+    float u = plat_touch_unit(w, h), st = 0.0f;
     unsigned l = 0;
 
     memset(p, 0, sizeof *p);

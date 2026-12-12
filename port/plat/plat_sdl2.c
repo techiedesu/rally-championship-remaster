@@ -64,6 +64,23 @@
 EM_JS(int, browser_has_coarse_touch, (void), {
     return navigator.maxTouchPoints > 0 && matchMedia("(pointer: coarse)").matches;
 })
+/* The CSS viewport is authoritative, not the canvas's original 1280x720
+ * attributes. SDL may set inline pixel dimensions while sizing its surface;
+ * keep the canvas covering its parent and measure that parent instead. */
+EM_JS(void, browser_canvas_client_size, (int *width, int *height), {
+    const canvas = Module['canvas'];
+    let w = 0, h = 0;
+    if (canvas) {
+        if (canvas.style.width !== '100%') canvas.style.width = '100%';
+        if (canvas.style.height !== '100%') canvas.style.height = '100%';
+        const box = document.fullscreenElement === canvas ? canvas : (canvas.parentElement || canvas);
+        w = box.clientWidth;
+        h = box.clientHeight;
+    }
+    HEAP32[width >> 2] = w;
+    HEAP32[height >> 2] = h;
+})
+
 #endif
 
 #include <stdarg.h>
@@ -106,6 +123,9 @@ static uint64_t       g_period_us = 1000000u / 60u;
 static uint64_t       g_last_present_us;
 
 static void plat_audio_open(void);
+#ifdef __EMSCRIPTEN__
+static void touch_scale_to_drawable(int old_w, int old_h, int new_w, int new_h);
+#endif
 
 /* plat_gl.c's half of the letterbox; not in plat.h. */
 void plat_gl_present_begin(int dw, int dh);
@@ -309,8 +329,8 @@ static void plat_gl_profile(void)
 
 int plat_video_set_mode(int width, int height, int bpp, int fullscreen)
 {
-    /* RESIZABLE: the game draws at width x height whatever the window
-     * is, and plat_gl.c letterboxes it into the window at the present. */
+    /* Native backends keep the requested logical mode and letterbox resized
+     * windows; the browser instead follows its canvas's CSS viewport. */
     Uint32 flags = SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE;
 
     g_w = width; g_h = height; g_bpp = bpp; g_fullscreen = fullscreen;
@@ -363,6 +383,9 @@ int plat_video_set_mode(int width, int height, int bpp, int fullscreen)
         }
     }
     plat_video_set_vsync(g_vsync);
+#ifdef __EMSCRIPTEN__
+    plat_video_sync_size(NULL, NULL);
+#endif
     {
         int dw, dh;
         plat_video_drawable_size(&dw, &dh);
@@ -416,6 +439,29 @@ void plat_video_get_mode(int *width, int *height, int *bpp)
     if (width)  *width  = g_w;
     if (height) *height = g_h;
     if (bpp)    *bpp    = g_bpp;
+}
+
+void plat_video_sync_size(int *width, int *height)
+{
+#ifdef __EMSCRIPTEN__
+    if (g_window && g_video_ok) {
+        int cw, ch, ww, wh, dw, dh;
+        browser_canvas_client_size(&cw, &ch);
+        if (cw > 0 && ch > 0) {
+            SDL_GetWindowSize(g_window, &ww, &wh);
+            if (ww != cw || wh != ch) SDL_SetWindowSize(g_window, cw, ch);
+        }
+        plat_video_drawable_size(&dw, &dh);
+        if (dw > 0 && dh > 0 && (dw != g_w || dh != g_h)) {
+            if (g_touch_on && g_w > 0 && g_h > 0)
+                touch_scale_to_drawable(g_w, g_h, dw, dh);
+            g_w = dw; g_h = dh;
+            plat_log("PLAT: web viewport logical %dx%d drawable %dx%d\n",
+                     g_w, g_h, dw, dh);
+        }
+    }
+#endif
+    plat_video_get_mode(width, height, NULL);
 }
 
 /* Not in plat.h. It exists so a caller - the selftest, and later - can
@@ -612,6 +658,18 @@ static void pad_detach(SDL_JoystickID id)
 static int           g_touch_race;
 static touch_finger  g_tf[TOUCH_MAX_FINGERS];
 static SDL_FingerID  g_tfid[TOUCH_MAX_FINGERS];
+#ifdef __EMSCRIPTEN__
+static void touch_scale_to_drawable(int old_w, int old_h, int new_w, int new_h)
+{
+    int i;
+    float sx = (float)new_w / (float)old_w, sy = (float)new_h / (float)old_h;
+    for (i = 0; i < TOUCH_MAX_FINGERS; i++) {
+        if (!g_tf[i].down) continue;
+        g_tf[i].x *= sx;  g_tf[i].x0 *= sx;
+        g_tf[i].y *= sy;  g_tf[i].y0 *= sy;
+    }
+}
+#endif
 
 void plat_touch_context(int race) { g_touch_race = race; }
 

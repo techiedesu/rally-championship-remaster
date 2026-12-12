@@ -29,6 +29,15 @@ typedef struct {
     float x0, y0;             /* where it went down */
 } touch_finger;
 
+/* Keep the widest controls (YES / NO span 12 units) inside a narrow display.
+ * The hitboxes, steering sensitivity and rendered hint share this scale. */
+static inline float plat_touch_unit(int w, int h)
+{
+    float u = (float)h / 10.0f;
+    float by_width = (float)w / 12.0f;
+    return u < by_width ? u : by_width;
+}
+
 /* the buttons for a window of w x h; returns how many */
 int plat_touch_layout(int w, int h, int race, touch_btn out[TOUCH_MAX_BTN]);
 

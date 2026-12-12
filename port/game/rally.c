@@ -2640,17 +2640,32 @@ static void view_strip(void)
     gfx2d_present_over(&s, G.w, G.h);
 }
 
-static void ui_viewport(int width)
+static int ui_height(void)
 {
-    plat_gfx_viewport((G.w - width) / 2, 0, width, G.h);
+#ifdef __EMSCRIPTEN__
+    if ((int64_t)G.w * 3 < (int64_t)G.h * 4) {
+        int h = (int)((int64_t)G.w * 3 / 4);
+        return h > 0 ? h : 1;
+    }
+#endif
+    return G.h;
+}
+
+static void ui_viewport(int width, int height)
+{
+    plat_gfx_viewport((G.w - width) / 2, (G.h - height) / 2, width, height);
 }
 
 static void render(void)
 {
     stage_view v;
-    int safe_w = camview_safe_width(G.w, G.h);
-    int draw_hud = G.video && G.have_hud && !G.no_hud && !G.finish;
-    int draw_strip = G.video && view_on && G.have_hud;
+    int safe_w, safe_h, draw_hud, draw_strip;
+
+    if (G.video) plat_video_sync_size(&G.w, &G.h);
+    safe_w = camview_safe_width(G.w, G.h);
+    safe_h = ui_height();
+    draw_hud = G.video && G.have_hud && !G.no_hud && !G.finish;
+    draw_strip = G.video && view_on && G.have_hud;
 
     rt_last = plat_time_us();
     /* FUN_004521B6's HUD part, before the scene - the message pickup
@@ -2752,16 +2767,18 @@ static void render(void)
         const char *prompt = G.race_over && !view_on
                            ? (G.from_menu ? "ENTER / SPACE: RESULTS" : "HOME: RACE AGAIN   ESC: QUIT")
                            : NULL;
+        if (safe_h < G.h) ui_viewport(safe_w, safe_h);
         hud_draw(&G.hud, rep.have_race ? &rep.race : NULL, 0, prompt,
                  G.w, G.h, safe_w);
+        if (safe_h < G.h) ui_viewport(G.w, G.h);
         plat_gfx_state_restore(&saved);
     }
     if (draw_strip) {
         plat_gfx_saved saved;
         plat_gfx_state_save(&saved);
-        if (safe_w < G.w) ui_viewport(safe_w);
+        if (safe_w < G.w || safe_h < G.h) ui_viewport(safe_w, safe_h);
         view_strip();
-        if (safe_w < G.w) ui_viewport(G.w);
+        if (safe_w < G.w || safe_h < G.h) ui_viewport(G.w, G.h);
         plat_gfx_state_restore(&saved);
     }
     if (have_wfx) wfx_frame_end(&WX);      /* 0x004590B5's upload           */
@@ -4062,6 +4079,7 @@ int main(int argc, char **argv)
         plat_video_set_vsync(!o.no_vsync);
         plat_video_set_mode(o.w, o.h, 32, o.fullscreen);
         G.video = plat_video_ok();
+        plat_video_sync_size(&G.w, &G.h);
         if (!G.video) fprintf(stderr, "rally: no drawable surface - running "
                                       "without a picture\n");
     }
@@ -5192,15 +5210,20 @@ static int write_canvas(const gfx2d_surface *s, const char *path)
  * alone, which is what --no-window always wrote: the models need a context. */
 static void menu_draw(fe *F)
 {
-    int safe_w = camview_safe_width(G.w, G.h);
+    int safe_w, safe_h;
+    if (G.video) plat_video_sync_size(&G.w, &G.h);
+    safe_w = camview_safe_width(G.w, G.h);
+    safe_h = ui_height();
     plat_video_frame_begin();
+    if (safe_h < G.h) ui_viewport(safe_w, safe_h);
     gfx2d_present(fe_canvas(F), G.w, G.h, safe_w);
     fe_draw_3d(F, G.w, G.h);
     if (fe_post(F)) {
-        if (safe_w < G.w) ui_viewport(safe_w);
+        if (safe_w < G.w) ui_viewport(safe_w, safe_h);
         gfx2d_present_over(fe_post(F), G.w, G.h);
-        if (safe_w < G.w) ui_viewport(G.w);
+        if (safe_w < G.w) ui_viewport(G.w, safe_h);
     }
+    if (safe_h < G.h) ui_viewport(G.w, G.h);
 }
 
 static int menu_shot(fe *F, const char *path)

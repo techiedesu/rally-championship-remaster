@@ -65,6 +65,11 @@ void plat_video_get_mode(int *width, int *height, int *bpp)
     if (bpp)    *bpp    = g_bpp;
 }
 
+void plat_video_sync_size(int *width, int *height)
+{
+    plat_video_get_mode(width, height, NULL);
+}
+
 /* Always 0: there is no surface, and saying so is the point of this backend.
  * Added to plat.h, which needs every backend to answer it. */
 int plat_video_ok(void) { return 0; }

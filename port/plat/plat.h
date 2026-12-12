@@ -76,6 +76,10 @@ const char *plat_backend_name(void);
 
 int  plat_video_set_mode(int width, int height, int bpp, int fullscreen);
 void plat_video_get_mode(int *width, int *height, int *bpp);
+/* Browser only: size the canvas backing store to its CSS viewport and return
+ * the drawable's pixels before a frame builds its camera, HUD and menus.
+ * Other backends keep their requested logical mode unchanged. */
+void plat_video_sync_size(int *width, int *height);
 
 /* Non-zero when a real drawable surface exists. Promoted into the header by
  * which needs it: every backend degrades to counting instead of drawing
