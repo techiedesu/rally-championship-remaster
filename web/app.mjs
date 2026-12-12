@@ -310,7 +310,17 @@ fullscreenButton.addEventListener("click", toggleFullscreen);
 document.addEventListener("fullscreenchange", () => {
   const active = document.fullscreenElement === screen;
   fullscreenButton.setAttribute("aria-pressed", String(active));
-  fullscreenButton.title = active ? "Выйти из полноэкранного режима (Alt+Enter)" : "На весь экран (Alt+Enter)";
+  fullscreenButton.title = active ? "Выйти: Alt+Enter. Esc в игре: Alt+Insert." : "На весь экран (Alt+Enter)";
+  const keyboard = navigator.keyboard;
+  if (!active) {
+    keyboard?.unlock();
+  } else if (keyboard?.lock) {
+    void keyboard.lock(["Escape"]).then(() => {
+      if (document.fullscreenElement === screen) {
+        fullscreenButton.title = "Выйти: Alt+Enter или удерживайте Esc. Короткий Esc — в игре.";
+      }
+    }).catch(() => {});
+  }
   if (state === "playing") {
     canvas.focus();
   }

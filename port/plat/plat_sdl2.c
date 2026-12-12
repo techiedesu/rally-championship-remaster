@@ -64,6 +64,9 @@
 EM_JS(int, browser_has_coarse_touch, (void), {
     return navigator.maxTouchPoints > 0 && matchMedia("(pointer: coarse)").matches;
 })
+EM_JS(int, browser_game_fullscreen, (void), {
+    return !!document.fullscreenElement?.contains(Module['canvas']);
+})
 /* The CSS viewport is authoritative, not the canvas's original 1280x720
  * attributes. SDL may set inline pixel dimensions while sizing its surface;
  * keep the canvas covering its parent and measure that parent instead. */
@@ -856,6 +859,12 @@ int plat_input_key(int scancode)
         && (SDL_GetModState() & KMOD_ALT)) {
         return 0;
     }
+#ifdef __EMSCRIPTEN__
+    if ((scancode == SDL_SCANCODE_ESCAPE || scancode == SDL_SCANCODE_INSERT) &&
+        keys[SDL_SCANCODE_INSERT] && (SDL_GetModState() & KMOD_ALT) && browser_game_fullscreen()) {
+        return scancode == SDL_SCANCODE_ESCAPE;
+    }
+#endif
     /* a phone's Back button is Esc */
     if (scancode == SDL_SCANCODE_ESCAPE && keys[SDL_SCANCODE_AC_BACK]) {
         return 1;
