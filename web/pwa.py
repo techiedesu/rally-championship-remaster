@@ -33,7 +33,9 @@ def package(site, exe, installer_disc=None):
         head = head.replace("<body data-local-assets", '<body data-local-assets data-installer-art data-phase="loading"', 1)
         head = head.replace("Choose your extracted game folder to continue.</p>", "Подготовка игры…</p>", 1)
         preload = (
-            '  <link rel="preload" as="image" href="./installer-backdrop.webp" fetchpriority="high">\n'
+            '  <link rel="preload" as="image" href="./installer-backdrop.webp" media="(aspect-ratio > 1/1)" fetchpriority="high">\n'
+            '  <link rel="preload" as="image" href="./installer-portrait.webp" media="(max-aspect-ratio: 1/1)" fetchpriority="high">\n'
+            '  <link rel="preload" as="image" href="./installer-copy.png">\n'
             '  <link rel="preload" as="image" href="./installer-bar.png">\n'
         )
     if head.count("</head>") != 1 or "manifest.webmanifest" in head:

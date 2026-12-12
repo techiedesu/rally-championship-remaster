@@ -108,22 +108,26 @@ def package_installer(site, disc):
     stamp(frame, text(medium, "ЧЕМПИОНАТ РАЛЛИ", white), 792, 51, 253, "right")
     stamp(frame, text(small, "http://www.rallychampionship.co.uk/", white), 6, 587, 230, "left")
     stamp(frame, text(small, "Copyright © Magnetic Fields (Software Design) Ltd, 1999. All Rights Reserved.", white), 794, 587, 522, "right")
-    frame.convert("RGB").save(site / "installer-backdrop.webp", lossless=True)
-    copy = Image.new("RGBA", frame.size)
-    stamp(copy, text(medium, "файлы копируются...", white), 424, 184, 269)
-    stamp(copy, text(medium, "установлено", yellow), 424, 260, 172)
-    copy.save(site / "installer-copy.png")
-    ready = Image.new("RGBA", frame.size)
-    stamp(ready, text(medium, "установка завершена", white), 424, 184, 272)
-    ready.save(site / "installer-ready.png")
+    backdrop = frame.convert("RGB")
+    backdrop.save(site / "installer-backdrop.webp", lossless=True)
+    backdrop.crop((0, 88, 800, 575)).save(site / "installer-portrait.webp", lossless=True)
+    backdrop.crop((0, 0, 1, 600)).save(site / "installer-left.png")
+    backdrop.crop((799, 0, 800, 600)).save(site / "installer-right.png")
+    logo_source = backdrop.crop((5, 0, 186, 55))
+    logo = Image.new("RGBA", logo_source.size)
+    for y in range(logo.height):
+        for x in range(logo.width):
+            red, green, blue = logo_source.getpixel((x, y))
+            white = min(red, green, blue)
+            alpha = max(0, min(255, (white - 150) * 3 - (max(red, green, blue) - white) * 2))
+            logo.putpixel((x, y), (255, 255, 255, alpha))
+    logo.save(site / "installer-logo.png")
+    for name, line, color in (
+        ("copy", "файлы копируются...", white),
+        ("installed", "установлено", yellow),
+        ("ready", "установка завершена", white),
+    ):
+        text(medium, line, color).save(site / f"installer-{name}.png")
     read_bar(data / "GFX").save(site / "installer-bar.png")
     text(medium, "нажмите ENTER", yellow).save(site / "installer-enter.png")
     text(medium, "коснитесь экрана", yellow).save(site / "installer-tap.png")
-
-    width, height = 88, 24
-    numbers = Image.new("RGBA", (width, height * 101))
-    for value in range(101):
-        line = text(medium, f"{value}%", white)
-        line.thumbnail((width, height), Image.Resampling.NEAREST)
-        numbers.alpha_composite(line, ((width - line.width) // 2, value * height + (height - line.height) // 2))
-    numbers.save(site / "installer-percent.png")

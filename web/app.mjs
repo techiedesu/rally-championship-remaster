@@ -186,7 +186,6 @@ async function localPlan(entries) {
         lastDisplayed = received;
         progress.value = received;
         percent.textContent = `${Math.floor(received * 100 / totalBytes)}%`;
-        percent.style.setProperty("--load", percent.textContent);
       }
     },
   });

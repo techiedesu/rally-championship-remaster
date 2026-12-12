@@ -149,30 +149,63 @@ body[data-installer-art][data-phase="armed"] section.panel {
   display: block;
   position: fixed;
   z-index: 1;
-  inset: 50% auto auto 50%;
-  transform: translate(-50%, -50%);
-  width: min(100vw, 133.333dvh);
-  aspect-ratio: 4 / 3;
-  container-type: inline-size;
+  inset: 0;
+  transform: none;
+  width: 100%;
+  height: 100%;
+  --art-width: min(100vw, 133.333dvh);
+  --art-height: min(100dvh, 75vw);
+  --wing: calc(50vw - var(--art-width) / 2 + 1px);
+  --meter-width: clamp(10rem, 48vw, 23rem);
   border: 0;
   border-radius: 0;
   padding: 0;
   margin: 0;
   box-shadow: none;
-  background: #282f89 url("./installer-backdrop.webp") center / 100% 100% no-repeat;
+  background:
+    url("./installer-backdrop.webp") center / var(--art-width) var(--art-height) no-repeat,
+    linear-gradient(to right, #10152d60, transparent) left center / var(--wing) var(--art-height) no-repeat,
+    linear-gradient(to left, #10152d60, transparent) right center / var(--wing) var(--art-height) no-repeat,
+    url("./installer-left.png") left center / var(--wing) var(--art-height) no-repeat,
+    url("./installer-right.png") right center / var(--wing) var(--art-height) no-repeat,
+    linear-gradient(#1c2654, #282f89 45%, #282f89 60%, #1c2654);
 }
-body[data-installer-art] section.panel::before {
+@media (max-aspect-ratio: 1 / 1) {
+  body[data-installer-art][data-phase="loading"] section.panel,
+  body[data-installer-art][data-phase="armed"] section.panel {
+    background:
+      url("./installer-logo.png") center 8% / min(54vw, 15rem) auto no-repeat,
+      linear-gradient(#10152d96, #10152d24 38%, #10152d8c),
+      #282f89 url("./installer-portrait.webp") 59% center / cover no-repeat;
+  }
+}
+body[data-installer-art] section.panel::before,
+body[data-installer-art] section.panel::after {
   content: "";
   position: absolute;
-  inset: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(74vw, 17rem);
+  height: clamp(.85rem, 2.5vw, 1.4rem);
   margin: 0;
   padding: 0;
   border: 0;
-  background: center / 100% 100% no-repeat;
+  background: center / contain no-repeat;
   pointer-events: none;
 }
-body[data-installer-art][data-phase="loading"][data-installer="active"] section.panel::before { background-image: url("./installer-copy.png"); }
-body[data-installer-art][data-phase="armed"] section.panel::before { background-image: url("./installer-ready.png"); }
+body[data-installer-art][data-phase="loading"][data-installer="active"] section.panel::before {
+  top: calc(50% - 4.8rem);
+  background-image: url("./installer-copy.png");
+}
+body[data-installer-art][data-phase="loading"][data-installer="active"] section.panel::after {
+  top: calc(50% - 2.25rem);
+  height: .85rem;
+  background-image: url("./installer-installed.png");
+}
+body[data-installer-art][data-phase="armed"] section.panel::before {
+  top: calc(50% - 3.6rem);
+  background-image: url("./installer-ready.png");
+}
 body[data-installer-art]:is([data-phase="armed"], [data-phase="loading"]) #status {
   position: absolute;
   width: 1px;
@@ -181,21 +214,23 @@ body[data-installer-art]:is([data-phase="armed"], [data-phase="loading"]) #statu
   overflow: hidden;
 }
 body[data-installer-art][data-phase="loading"]:not([data-installer="active"]) #status {
-  top: 31%;
-  left: 53%;
+  top: calc(50% - 4.8rem);
+  left: 50%;
   transform: translateX(-50%);
   width: max-content;
   height: auto;
   clip-path: none;
   color: #fff;
-  font-size: clamp(.85rem, 3cqw, 1.5rem);
+  font-size: clamp(.85rem, 2.5vw, 1.25rem);
 }
 body[data-installer-art] .load-meter {
   position: absolute;
-  top: 49.8%;
-  left: 28%;
-  width: 50%;
-  height: 5.2%;
+  top: 50%;
+  left: 50%;
+  transform: translateX(-50%);
+  width: var(--meter-width);
+  height: .9rem;
+  align-items: center;
 }
 
 body[data-installer-art][data-phase="loading"] .load-meter { display: flex; }
@@ -213,27 +248,28 @@ body[data-installer-art][data-phase="loading"]:not([data-installer="active"]) .l
   body[data-installer-art] .load-meter::after { animation: none !important; }
 }
 body[data-installer-art] progress {
-  width: 100%;
-  height: 100%;
-  border: 0;
-  background: #060609;
+  flex: 1;
+  min-width: 0;
+  height: .65rem;
+  border: 1px solid #aebeff50;
+  border-radius: 2px;
+  background: #10152ccc;
 }
-body[data-installer-art] progress::-webkit-progress-bar { background: #060609; }
+body[data-installer-art] progress::-webkit-progress-bar { background: #10152ccc; }
 body[data-installer-art] progress::-webkit-progress-value {
-  background: url("./installer-bar.png") left center / 50cqw 100% no-repeat;
+  background: url("./installer-bar.png") left center / var(--meter-width) 100% no-repeat;
 }
 body[data-installer-art] progress::-moz-progress-bar {
-  background: url("./installer-bar.png") left center / 50cqw 100% no-repeat;
+  background: url("./installer-bar.png") left center / var(--meter-width) 100% no-repeat;
 }
 body[data-installer-art] #percent {
-  position: absolute;
-  inset: 50% auto auto 50%;
-  transform: translate(-50%, -50%);
-  width: 11cqw;
-  aspect-ratio: 88 / 24;
+  flex: 0 0 3rem;
   min-width: 0;
-  color: transparent;
-  background: url("./installer-percent.png") center var(--load, 0%) / 100% 10100% no-repeat;
+  color: #eef1ff;
+  font-size: .85rem;
+  line-height: 1;
+  text-align: right;
+  text-shadow: 0 1px 2px #10152d;
   pointer-events: none;
 }
 body[data-installer-art]:not([data-installer="active"]) #percent { display: none; }
@@ -249,11 +285,11 @@ body[data-installer-art][data-phase="armed"] #game-enter {
 }
 body[data-installer-art] #game-enter span {
   position: absolute;
-  top: 48%;
-  left: 53%;
+  top: calc(50% - .25rem);
+  left: 50%;
   transform: translateX(-50%);
-  width: 40cqw;
-  height: 5cqw;
+  width: min(78vw, 18rem);
+  height: clamp(1.2rem, 4vw, 1.65rem);
   color: transparent;
   background: url("./installer-enter.png") center / contain no-repeat;
 }
