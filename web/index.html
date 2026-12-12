@@ -29,6 +29,16 @@
           <button id="reload" type="button">Reload / choose another folder</button>
         </div>
       </div>
+      <div class="mode-options">
+        <h2>Выберите режим</h2>
+        <a href="?mode=quick"><strong>Быстрый заезд<span id="quick-size"></span></strong><span>Один этап на Honda Civic. Без меню, ролика и сохранений.</span></a>
+        <a href="?mode=full"><strong>Полная игра<span id="full-size"></span></strong><span>Все трассы и машины, чемпионат и сохранения.</span></a>
+        <p>Если браузер разрешает сохранять файлы, загрузку можно продолжить после закрытия страницы.</p>
+      </div>
+      <nav class="mode-links" aria-label="Режим игры">
+        <a id="mode-retry" href="./">Запустить снова</a>
+        <a href="./">Выбор режима</a>
+      </nav>
       <p id="status" role="status" aria-live="polite">Choose your extracted game folder to continue.</p>
       <div class="load-meter">
         <progress id="progress" max="1" value="0" aria-label="Local file loading progress"></progress>
