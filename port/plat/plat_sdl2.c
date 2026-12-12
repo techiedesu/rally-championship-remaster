@@ -61,6 +61,9 @@
 
 #ifdef __EMSCRIPTEN__
 #include <emscripten.h>
+EM_JS(int, browser_has_coarse_touch, (void), {
+    return navigator.maxTouchPoints > 0 && matchMedia("(pointer: coarse)").matches;
+})
 #endif
 
 #include <stdarg.h>
@@ -236,6 +239,8 @@ int plat_init(const plat_config *cfg)
 
 #if defined(__ANDROID__)
     g_touch_on = 1;
+#elif defined(__EMSCRIPTEN__)
+    g_touch_on = browser_has_coarse_touch();
 #endif
     if (getenv("RALLY_TOUCH")) {
         g_touch_on = atoi(getenv("RALLY_TOUCH")) != 0;
@@ -517,7 +522,12 @@ static void plat_audio_open(void)
     want.freq     = 48000;
     want.format   = AUDIO_F32SYS;
     want.channels = 2;
+#ifdef __EMSCRIPTEN__
+    /* ScriptProcessor runs on the browser main thread alongside WebGL. */
+    want.samples  = 2048;
+#else
     want.samples  = 512;
+#endif
     want.callback = plat_audio_cb;
     g_audio_dev = SDL_OpenAudioDevice(NULL, 0, &want, &have,
                                       SDL_AUDIO_ALLOW_FREQUENCY_CHANGE);
