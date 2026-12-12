@@ -132,6 +132,17 @@ body[data-local-assets][data-phase="armed"] section.panel {
   width: min(30rem, calc(100% - 2rem));
 }
 body[data-local-assets][data-phase="armed"] section.panel > #game-enter { display: inline-block; }
+body[data-local-assets][data-phase="armed"] #profile-warning:not([hidden]) {
+  display: block;
+  position: absolute;
+  inset: auto 8% 8%;
+  margin: 0;
+  padding: .35em .6em;
+  background: #10141b;
+  color: #fff;
+  font-size: clamp(.75rem, 2cqw, 1rem);
+  pointer-events: none;
+}
 
 body[data-installer-art][data-phase="loading"] section.panel,
 body[data-installer-art][data-phase="armed"] section.panel {

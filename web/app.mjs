@@ -69,6 +69,54 @@ function fail(error) {
   progress.hidden = true;
 }
 
+let releaseProfile;
+
+function claimProfile() {
+  if (!navigator.locks) {
+    return Promise.resolve(true);
+  }
+  return new Promise((resolve, reject) => {
+    navigator.locks.request("rally1999-profile", { ifAvailable: true }, (lock) => {
+      if (!lock) {
+        resolve(false);
+        return;
+      }
+      return new Promise((release) => {
+        releaseProfile = release;
+        resolve(true);
+      });
+    }).catch(reject);
+  });
+}
+
+async function restoreProfile(FS) {
+  const dir = "/rally-user";
+  const warning = document.querySelector("#profile-warning");
+  FS.mkdir(dir);
+  let mounted = false;
+  try {
+    const writable = await claimProfile();
+    FS.mount(FS.filesystems.IDBFS, { autoPersist: writable }, dir);
+    mounted = true;
+    await new Promise((resolve, reject) => {
+      FS.syncfs(true, (error) => error ? reject(error) : resolve());
+    });
+    if (!writable) {
+      warning.textContent = "Профиль открыт в другой вкладке. Здесь изменения не сохраняются.";
+      warning.hidden = false;
+    }
+  } catch (error) {
+    if (mounted) {
+      FS.unmount(dir);
+    }
+    releaseProfile?.();
+    releaseProfile = undefined;
+    warning.textContent = "Хранилище браузера недоступно. Сохранения останутся в этом сеансе.";
+    warning.hidden = false;
+    console.warn("Could not restore the game profile", error);
+  }
+}
+
 function makeParentDirectories(FS, path, known) {
   const components = path.split("/");
   let directory = "";
@@ -84,7 +132,8 @@ function makeParentDirectories(FS, path, known) {
 async function stageFiles(FS, selected) {
   const directories = new Set();
   FS.mkdir("/rally-data");
-  FS.mkdir("/rally-user");
+  await restoreProfile(FS);
+  const hasProfile = FS.readdir("/rally-user").some((name) => name !== "." && name !== "..");
   directories.add("/rally-data");
   directories.add("/rally-user");
   if (!local) {
@@ -97,8 +146,10 @@ async function stageFiles(FS, selected) {
   let stagedBytes = 0;
   let lastReportedBytes = 0;
   for (const [index, entry] of selected.files.entries()) {
-    makeParentDirectories(FS, entry.path, directories);
-    FS.writeFile(entry.path, new Uint8Array(await entry.file.arrayBuffer()), { canOwn: true });
+    if (!hasProfile || !entry.path.startsWith("/rally-user/")) {
+      makeParentDirectories(FS, entry.path, directories);
+      FS.writeFile(entry.path, new Uint8Array(await entry.file.arrayBuffer()), { canOwn: true });
+    }
     stagedBytes += entry.file.size;
     const count = index + 1;
     if (count === 1 || count === selected.files.length || count % 32 === 0 || stagedBytes - lastReportedBytes >= 8 * 1024 * 1024) {
