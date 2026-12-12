@@ -189,6 +189,10 @@ void plat_audio_ma_render(float *out, unsigned frames)
         memset(out, 0, (size_t)frames * g_channels * sizeof *out);
         return;
     }
+#ifdef MA_NO_THREADING
+    /* SDL bypasses miniaudio's device callback, which normally pumps web stream pages. */
+    ma_resource_manager_process_next_job(ma_engine_get_resource_manager(&g_engine));
+#endif
     ma_engine_read_pcm_frames(&g_engine, out, frames, NULL);
 }
 

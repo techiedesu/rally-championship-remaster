@@ -27,6 +27,8 @@ jobs:
         run: |
           docker run --rm --volume "$PWD:/src" --workdir /src emscripten/emsdk:4.0.23 sh -ec '
             CMAKE_BUILD_PARALLEL_LEVEL=2 python3 web/build.py
+            cmake --build port/build-web --target plat_audio_stream_check --parallel 2
+            ctest --test-dir port/build-web -R ^plat_audio_stream$ --no-tests=error --output-on-failure
             test -s web/dist/game/rally.js
             test -s web/dist/game/rally.wasm
           '
