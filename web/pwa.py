@@ -27,12 +27,14 @@ def write_icon(source, path, size, inset=1):
 def package(site, exe, installer_disc=None):
     index = site / "index.html"
     head = index.read_text(encoding="utf-8")
-    preload = ""
+    extras = ""
     if installer_disc is not None:
         package_installer(site, installer_disc)
+        head = head.replace('<html lang="en">', '<html lang="ru" translate="no">', 1)
         head = head.replace("<body data-local-assets", '<body data-local-assets data-installer-art data-phase="loading"', 1)
         head = head.replace("Choose your extracted game folder to continue.</p>", "Подготовка игры…</p>", 1)
-        preload = (
+        extras = (
+            '  <meta name="google" content="notranslate">\n'
             '  <link rel="preload" as="image" href="./installer-backdrop.webp" media="(aspect-ratio > 1/1)" fetchpriority="high">\n'
             '  <link rel="preload" as="image" href="./installer-portrait.webp" media="(max-aspect-ratio: 1/1)" fetchpriority="high">\n'
             '  <link rel="preload" as="image" href="./installer-copy.png">\n'
@@ -54,7 +56,7 @@ def package(site, exe, installer_disc=None):
     manifest = {
         "id": "./", "name": "Rally Championship Remaster (1999)", "short_name": "Rally 1999",
         "description": "Independent browser reimplementation of Mobil 1 Rally Championship (1999).",
-        "lang": "en", "start_url": "./", "scope": "./", "display": "standalone", "orientation": "landscape",
+        "lang": "ru" if installer_disc is not None else "en", "start_url": "./", "scope": "./", "display": "standalone", "orientation": "landscape",
         "background_color": THEME, "theme_color": THEME, "categories": ["games", "entertainment"],
         "icons": [{"src": f"./{file}", "sizes": size, "type": "image/png", "purpose": purpose}
                   for file, size, purpose in (("icon-192.png", "192x192", "any"), ("icon-512.png", "512x512", "any"),
@@ -71,7 +73,7 @@ def package(site, exe, installer_disc=None):
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" type="image/png" sizes="32x32" href="./favicon.png">
   <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png">
-{preload}  <script type="module" src="./pwa-register.mjs"></script>
+{extras}  <script type="module" src="./pwa-register.mjs"></script>
 </head>'''), encoding="utf-8")
     shutil.copyfile(WEB / "pwa-register.mjs", site / "pwa-register.mjs")
     template = (WEB / "pwa-worker.mjs").read_text(encoding="utf-8")
