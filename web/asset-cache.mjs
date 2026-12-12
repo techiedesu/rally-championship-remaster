@@ -2,6 +2,7 @@ const BUNDLE_URL = "./local-assets.bin";
 const CACHE_DIRECTORY = "rally1999-original-assets";
 const INCOMING_FILE = "incoming.bin";
 const LOCK_NAME = "rally1999-original-assets";
+const MAX_RESUMES = 3;
 
 function manifestLength(entries) {
   if (!Array.isArray(entries) || entries.length === 0) {
@@ -33,7 +34,7 @@ function responseLength(response) {
 }
 
 function strongETag(value) {
-  return value !== null && value.startsWith('"') && value.endsWith('"') && value.length >= 2 ? value : null;
+  return value !== null && /^"[\x21\x23-\x7e\x80-\xff]*"$/.test(value) ? value : null;
 }
 
 async function bundleName(etag, length, cryptoImpl) {
@@ -56,9 +57,10 @@ async function removeIncoming(directory, writable) {
   }
 }
 
-async function fetchNetwork(fetchImpl, length, etag, directory, finalName, onMiss, onProgress) {
+async function fetchNetwork(fetchImpl, length, etag, version, directory, finalName, onMiss, onProgress) {
   onMiss(length);
-  const response = await fetchImpl(BUNDLE_URL, { cache: "no-store", headers: etag ? { "If-Match": etag } : {} });
+  const url = version ? `${BUNDLE_URL}?v=${version}` : BUNDLE_URL;
+  const response = await fetchImpl(url, { cache: version ? "default" : "no-store", headers: etag ? { "If-Match": etag } : {} });
   try {
     if (!response.ok || !response.body) {
       throw new Error("Cannot read local game resources.");
@@ -91,8 +93,49 @@ async function fetchNetwork(fetchImpl, length, etag, directory, finalName, onMis
     }
   }
 
-  const reader = response.body.getReader();
+  let reader = response.body.getReader();
   let received = 0;
+  let segmentStart = 0;
+  let resumes = 0;
+  const rangeSupported = Boolean(etag && response.headers.get("accept-ranges")?.trim().toLowerCase() === "bytes");
+  const canResume = () => rangeSupported && received > segmentStart && received < length && resumes < MAX_RESUMES;
+  async function resume() {
+    resumes++;
+    await reader.cancel().catch(() => {});
+    const resumed = await fetchImpl(url, { cache: "no-store", headers: { "If-Match": etag, Range: `bytes=${received}-` } });
+    try {
+      if (resumed.status !== 206 || !resumed.body ||
+          resumed.headers.get("content-range") !== `bytes ${received}-${length - 1}/${length}` ||
+          responseLength(resumed) !== length - received ||
+          resumed.headers.get("etag") !== etag) {
+        throw new Error("The local resource range response does not match the requested bundle.");
+      }
+    } catch (error) {
+      await resumed.body?.cancel().catch(() => {});
+      throw error;
+    }
+    segmentStart = received;
+    reader = resumed.body.getReader();
+  }
+  async function readPart() {
+    while (true) {
+      let part;
+      try {
+        part = await reader.read();
+      } catch (error) {
+        if (!canResume()) {
+          throw error;
+        }
+        await resume();
+        continue;
+      }
+      if (part.done && received < length && canResume()) {
+        await resume();
+        continue;
+      }
+      return part;
+    }
+  }
   let resolveFinished;
   const finished = new Promise((resolve) => { resolveFinished = resolve; });
   async function discard() {
@@ -105,7 +148,7 @@ async function fetchNetwork(fetchImpl, length, etag, directory, finalName, onMis
   const stream = new ReadableStream({
     async pull(controller) {
       try {
-        const part = await reader.read();
+        const part = await readPart();
         if (part.done) {
           if (received !== length) {
             throw new Error("The local resource stream ended before the manifest size.");
@@ -157,12 +200,13 @@ async function fetchNetwork(fetchImpl, length, etag, directory, finalName, onMis
   return { stream, cached: false, finished };
 }
 
-async function openCachedOrNetwork(directory, finalName, fetchImpl, length, etag, onMiss, onProgress) {
+async function openCachedOrNetwork(directory, finalName, fetchImpl, length, etag, version, onMiss, onProgress) {
+  // Only completed bundles survive reload; an incoming file is never a cache entry.
   try {
     await directory.removeEntry(INCOMING_FILE);
   } catch (error) {
     if (error.name !== "NotFoundError") {
-      return fetchNetwork(fetchImpl, length, etag, null, null, onMiss, onProgress);
+      return fetchNetwork(fetchImpl, length, etag, version, null, null, onMiss, onProgress);
     }
   }
   try {
@@ -174,10 +218,10 @@ async function openCachedOrNetwork(directory, finalName, fetchImpl, length, etag
     await directory.removeEntry(finalName);
   } catch (error) {
     if (error.name !== "NotFoundError") {
-      return fetchNetwork(fetchImpl, length, etag, null, null, onMiss, onProgress);
+      return fetchNetwork(fetchImpl, length, etag, version, null, null, onMiss, onProgress);
     }
   }
-  return fetchNetwork(fetchImpl, length, etag, directory, finalName, onMiss, onProgress);
+  return fetchNetwork(fetchImpl, length, etag, version, directory, finalName, onMiss, onProgress);
 }
 
 function withCacheLock(locks, open, fallback) {
@@ -215,6 +259,7 @@ export async function openLocalAssetStream(entries, { fetchImpl = fetch, storage
     // A localhost server may only implement GET.
   }
   let etag = null;
+  let version = null;
   if (head?.ok) {
     const advertised = responseLength(head);
     if (advertised !== null && advertised !== length) {
@@ -223,15 +268,19 @@ export async function openLocalAssetStream(entries, { fetchImpl = fetch, storage
     if (advertised !== null) {
       etag = strongETag(head.headers.get("etag"));
     }
+    const advertisedVersion = head.headers.get("x-rally-bundle-version");
+    if (/^[0-9a-f]{64}$/.test(advertisedVersion ?? "")) {
+      version = advertisedVersion;
+    }
   }
   if (etag && storage?.getDirectory && locks?.request && cryptoImpl?.subtle?.digest) {
     try {
       const directory = await (await storage.getDirectory()).getDirectoryHandle(CACHE_DIRECTORY, { create: true });
       const finalName = await bundleName(etag, length, cryptoImpl);
-      return withCacheLock(locks, () => openCachedOrNetwork(directory, finalName, fetchImpl, length, etag, onMiss, onProgress), () => fetchNetwork(fetchImpl, length, etag, null, null, onMiss, onProgress));
+      return withCacheLock(locks, () => openCachedOrNetwork(directory, finalName, fetchImpl, length, etag, version, onMiss, onProgress), () => fetchNetwork(fetchImpl, length, etag, version, null, null, onMiss, onProgress));
     } catch {
       // Storage permission and quota failures do not prevent playing from the network.
     }
   }
-  return fetchNetwork(fetchImpl, length, etag, null, null, onMiss, onProgress);
+  return fetchNetwork(fetchImpl, length, etag, version, null, null, onMiss, onProgress);
 }

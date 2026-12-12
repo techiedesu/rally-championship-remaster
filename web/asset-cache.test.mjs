@@ -6,6 +6,7 @@ import { streamedGameFiles } from "./assets.mjs";
 
 const entries = [["RAL.EXE", 2], ["FILES/texture.bin", 3]];
 const bytes = Uint8Array.of(1, 2, 3, 4, 5);
+const version = "a".repeat(64);
 
 function memoryStorage({ quotaAfter = Infinity } = {}) {
   const files = new Map();
@@ -114,6 +115,171 @@ test("caches streamed bytes atomically and reuses the same strong ETag without a
   assert.deepEqual(await consume(second), [...bytes]);
   assert.equal(origin.gets, 1);
   assert.deepEqual(steps, ["miss", 2, 5]);
+});
+
+test("uses a valid advertised version for GETs without changing completed cache identity", async () => {
+  const { storage } = memoryStorage();
+  const locks = sequentialLocks();
+  const origin = server();
+  const urls = [];
+  const options = { storage, locks, cryptoImpl: webcrypto };
+  await consume(await openLocalAssetStream(entries, { ...options, fetchImpl: origin.fetchImpl }));
+  const fetchImpl = async (url, init) => {
+    if (init.method === "HEAD") {
+      return new Response(null, { headers: { "content-length": "5", etag: '"first"', "x-rally-bundle-version": version } });
+    }
+    urls.push([url, init.cache]);
+    return origin.fetchImpl(url, init);
+  };
+  assert.equal((await openLocalAssetStream(entries, { ...options, fetchImpl })).cached, true);
+  assert.deepEqual(urls, []);
+  const { storage: freshStorage } = memoryStorage();
+  assert.deepEqual(await consume(await openLocalAssetStream(entries, { ...options, storage: freshStorage, fetchImpl })), [...bytes]);
+  assert.deepEqual(urls, [[`./local-assets.bin?v=${version}`, "default"]]);
+});
+
+test("ignores invalid advertised versions and retains the unversioned GET", async () => {
+  const requests = [];
+  const fetchImpl = async (url, init) => {
+    if (init.method === "HEAD") {
+      return new Response(null, { headers: { "content-length": "5", etag: '"first"', "x-rally-bundle-version": version.toUpperCase() } });
+    }
+    requests.push([url, init.cache]);
+    return new Response(bytes, { headers: { "content-length": "5", etag: '"first"' } });
+  };
+  assert.deepEqual(await consume(await openLocalAssetStream(entries, { fetchImpl })), [...bytes]);
+  assert.deepEqual(requests, [["./local-assets.bin", "no-store"]]);
+});
+
+test("continues a broken transfer at the exact forwarded offset and publishes only the complete bundle", async () => {
+  const { storage, files } = memoryStorage();
+  const requests = [];
+  let firstRead = true;
+  const fetchImpl = async (url, init) => {
+    if (init.method === "HEAD") {
+      return new Response(null, { headers: { "content-length": "5", etag: '"first"', "x-rally-bundle-version": version } });
+    }
+    requests.push({ url, cache: init.cache, headers: init.headers });
+    if (!init.headers.Range) {
+      return new Response(new ReadableStream({
+        pull(controller) {
+          if (firstRead) {
+            firstRead = false;
+            controller.enqueue(bytes.subarray(0, 2));
+          } else {
+            controller.error(new Error("Connection interrupted"));
+          }
+        },
+      }), { headers: { "content-length": "5", etag: '"first"', "accept-ranges": "bytes" } });
+    }
+    return new Response(bytes.subarray(2), { status: 206, headers: { "content-range": "bytes 2-4/5", "content-length": "3", etag: '"first"' } });
+  };
+  const progress = [];
+  const source = await openLocalAssetStream(entries, { storage, locks: sequentialLocks(), cryptoImpl: webcrypto, fetchImpl, onProgress: (received) => progress.push(received) });
+  assert.deepEqual(await consume(source), [...bytes]);
+  assert.deepEqual(progress, [2, 5]);
+  assert.deepEqual(requests, [
+    { url: `./local-assets.bin?v=${version}`, cache: "default", headers: { "If-Match": '"first"' } },
+    { url: `./local-assets.bin?v=${version}`, cache: "no-store", headers: { "If-Match": '"first"', Range: "bytes=2-" } },
+  ]);
+  assert.equal([...files.keys()].filter((name) => name.startsWith("bundle-")).length, 1);
+  assert.equal(files.has("incoming.bin"), false);
+});
+
+test("resumes early EOF only after progress and stops after three partial resumptions", async () => {
+  const { storage, files } = memoryStorage();
+  const offsets = [];
+  const progress = [];
+  const fetchImpl = async (_url, init) => {
+    if (init.method === "HEAD") {
+      return new Response(null, { headers: { "content-length": "5", etag: '"first"' } });
+    }
+    const offset = init.headers.Range ? Number(init.headers.Range.slice("bytes=".length, -1)) : 0;
+    offsets.push(offset);
+    return new Response(bytes.subarray(offset, offset + 1), {
+      status: offset ? 206 : 200,
+      headers: {
+        "content-length": String(5 - offset),
+        etag: '"first"',
+        "accept-ranges": "bytes",
+        ...(offset ? { "content-range": `bytes ${offset}-4/5` } : {}),
+      },
+    });
+  };
+  const source = await openLocalAssetStream(entries, { storage, locks: sequentialLocks(), cryptoImpl: webcrypto, fetchImpl, onProgress: (received) => progress.push(received) });
+  await assert.rejects(consume(source), /ended before the manifest size/);
+  assert.deepEqual(offsets, [0, 1, 2, 3]);
+  assert.deepEqual(progress, [1, 2, 3, 4]);
+  assert.deepEqual([...files.keys()], []);
+});
+
+test("an early EOF can resume and a stream without range support cannot", async () => {
+  const offsets = [];
+  const fetchImpl = async (_url, init) => {
+    if (init.method === "HEAD") {
+      return new Response(null, { headers: { "content-length": "5", etag: '"first"' } });
+    }
+    const offset = init.headers.Range ? 2 : 0;
+    offsets.push(offset);
+    return new Response(bytes.subarray(offset, offset ? 5 : 2), {
+      status: offset ? 206 : 200,
+      headers: { "content-length": String(5 - offset), etag: '"first"', "accept-ranges": "bytes", ...(offset ? { "content-range": "bytes 2-4/5" } : {}) },
+    });
+  };
+  assert.deepEqual(await consume(await openLocalAssetStream(entries, { fetchImpl })), [...bytes]);
+  assert.deepEqual(offsets, [0, 2]);
+  const noRanges = server({ data: bytes.subarray(0, 2) });
+  await assert.rejects(consume(await openLocalAssetStream(entries, { fetchImpl: noRanges.fetchImpl })), /ended before the manifest size/);
+  assert.equal(noRanges.gets, 1);
+});
+
+test("rejects a mismatched range response without publishing partial data", async () => {
+  for (const { status = 206, headers } of [
+    { status: 200, headers: { "content-range": "bytes 2-4/5", "content-length": "3", etag: '"first"' } },
+    { headers: { "content-range": "bytes 0-4/5", "content-length": "3", etag: '"first"' } },
+    { headers: { "content-range": "bytes 2-4/5", "content-length": "2", etag: '"first"' } },
+    { headers: { "content-range": "bytes 2-4/5", "content-length": "3", etag: '"changed"' } },
+  ]) {
+    const { storage, files } = memoryStorage();
+    let gets = 0;
+    const fetchImpl = async (_url, init) => {
+      if (init.method === "HEAD") {
+        return new Response(null, { headers: { "content-length": "5", etag: '"first"' } });
+      }
+      gets++;
+      if (gets === 1) {
+        return new Response(bytes.subarray(0, 2), { headers: { "content-length": "5", etag: '"first"', "accept-ranges": "bytes" } });
+      }
+      assert.equal(init.headers.Range, "bytes=2-");
+      return new Response(bytes.subarray(2), { status, headers });
+    };
+    const source = await openLocalAssetStream(entries, { storage, locks: sequentialLocks(), cryptoImpl: webcrypto, fetchImpl });
+    await assert.rejects(consume(source), /range response does not match/);
+    assert.equal(gets, 2);
+    assert.deepEqual([...files.keys()], []);
+  }
+});
+
+test("never retries a zero-progress continuation or publishes excess resumed bytes", async () => {
+  for (const resumedBytes of [new Uint8Array(), Uint8Array.of(3, 4, 5, 6)]) {
+    const { storage, files } = memoryStorage();
+    let gets = 0;
+    const fetchImpl = async (_url, init) => {
+      if (init.method === "HEAD") {
+        return new Response(null, { headers: { "content-length": "5", etag: '"first"' } });
+      }
+      gets++;
+      if (!init.headers.Range) {
+        return new Response(bytes.subarray(0, 2), { headers: { "content-length": "5", etag: '"first"', "accept-ranges": "bytes" } });
+      }
+      assert.equal(init.headers.Range, "bytes=2-");
+      return new Response(resumedBytes, { status: 206, headers: { "content-range": "bytes 2-4/5", "content-length": "3", etag: '"first"' } });
+    };
+    const source = await openLocalAssetStream(entries, { storage, locks: sequentialLocks(), cryptoImpl: webcrypto, fetchImpl });
+    await assert.rejects(consume(source), resumedBytes.byteLength ? /exceeds the manifest size/ : /ended before the manifest size/);
+    assert.equal(gets, 2);
+    assert.deepEqual([...files.keys()], []);
+  }
 });
 
 test("serializes concurrent launches and never publishes a partially consumed file", async () => {
