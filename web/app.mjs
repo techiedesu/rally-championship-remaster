@@ -165,9 +165,6 @@ async function launch() {
     delete document.body.dataset.installer;
     canvas.focus();
     const args = ["--assets", "/rally-data", "--user-dir", "/rally-user", "--window", `${Math.max(1, canvas.clientWidth)}x${Math.max(1, canvas.clientHeight)}`, "--windowed"];
-    if (local) {
-      args.push("--no-intro");
-    }
     module.callMain(args);
   } catch (error) {
     if (selected?.cancel) {
