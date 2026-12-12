@@ -98,40 +98,70 @@ export function streamedGameFiles(entries, stream) {
   let chunk = new Uint8Array();
   let offset = 0;
   let next = 0;
+  let finished = false;
+
+  async function consume(index, copy) {
+    let remaining = entries[index][1];
+    const result = copy ? new Uint8Array(remaining) : null;
+    while (remaining > 0) {
+      if (offset === chunk.length) {
+        const part = await reader.read();
+        if (part.done) {
+          throw new Error(`Local resource stream ended while reading ${entries[index][0]}.`);
+        }
+        chunk = part.value;
+        offset = 0;
+      }
+      const count = Math.min(remaining, chunk.length - offset);
+      if (result) {
+        result.set(chunk.subarray(offset, offset + count), result.length - remaining);
+      }
+      offset += count;
+      remaining -= count;
+    }
+    return result?.buffer;
+  }
 
   async function read(index) {
-    if (index < next) {
+    if (finished || index < next) {
       throw new Error("Local resource stream is out of order.");
     }
     let result;
     for (; next <= index; next++) {
-      let remaining = entries[next][1];
-      if (next === index) {
-        result = new Uint8Array(remaining);
-      }
-      while (remaining > 0) {
-        if (offset === chunk.length) {
-          const part = await reader.read();
-          if (part.done) {
-            throw new Error(`Local resource stream ended while reading ${entries[next][0]}.`);
-          }
-          chunk = part.value;
-          offset = 0;
-        }
-        const count = Math.min(remaining, chunk.length - offset);
-        if (result) {
-          result.set(chunk.subarray(offset, offset + count), result.length - remaining);
-        }
-        offset += count;
-        remaining -= count;
-      }
+      result = await consume(next, next === index);
     }
-    return result.buffer;
+    return result;
   }
 
-  return entries.map(([path, size], index) => ({
-    webkitRelativePath: `Local/${path}`,
-    size,
-    arrayBuffer: () => read(index),
-  }));
+  async function finish() {
+    if (finished) {
+      return;
+    }
+    for (; next < entries.length; next++) {
+      await consume(next, false);
+    }
+    if (offset < chunk.length) {
+      throw new Error("Local resource stream contains bytes beyond the manifest.");
+    }
+    while (true) {
+      const part = await reader.read();
+      if (part.done) {
+        finished = true;
+        return;
+      }
+      if (part.value.byteLength !== 0) {
+        throw new Error("Local resource stream contains bytes beyond the manifest.");
+      }
+    }
+  }
+
+  return {
+    files: entries.map(([path, size], index) => ({
+      webkitRelativePath: `Local/${path}`,
+      size,
+      arrayBuffer: () => read(index),
+    })),
+    finish,
+    cancel: (reason) => reader.cancel(reason),
+  };
 }

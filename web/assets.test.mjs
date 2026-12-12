@@ -66,14 +66,54 @@ test("stages selected files across stream chunk boundaries and skips unrelated b
     },
   });
   const manifest = [["RAL.EXE", 2], ["FILES/skip.log", 2], ["FILES/A/OBJSINFO", 3]];
-  const plan = planGameFiles(streamedGameFiles(manifest, stream));
+  const resources = streamedGameFiles(manifest, stream);
+  const plan = planGameFiles(resources.files);
   assert.equal(plan.skippedCount, 1);
   assert.deepEqual(new Uint8Array(await plan.files[0].file.arrayBuffer()), Uint8Array.of(1, 2));
   assert.deepEqual(new Uint8Array(await plan.files[1].file.arrayBuffer()), Uint8Array.of(5, 6, 7));
+  await resources.finish();
 });
 
 test("rejects a truncated local asset response", async () => {
   const stream = new ReadableStream({ start(controller) { controller.close(); } });
-  const [file] = streamedGameFiles([["RAL.EXE", 1]], stream);
-  await assert.rejects(file.arrayBuffer(), /ended while reading RAL\.EXE/);
+  const resources = streamedGameFiles([["RAL.EXE", 1]], stream);
+  await assert.rejects(resources.files[0].arrayBuffer(), /ended while reading RAL\.EXE/);
+});
+
+test("finishes skipped trailing entries and rejects any undeclared tail bytes", async () => {
+  const stream = new ReadableStream({
+    start(controller) {
+      controller.enqueue(Uint8Array.of(1, 2, 3));
+      controller.enqueue(Uint8Array.of(4));
+      controller.close();
+    },
+  });
+  const resources = streamedGameFiles([["RAL.EXE", 2], ["FILES/skip.log", 1]], stream);
+  assert.deepEqual(new Uint8Array(await resources.files[0].arrayBuffer()), Uint8Array.of(1, 2));
+  await assert.rejects(resources.finish(), /beyond the manifest/);
+  await resources.cancel();
+});
+
+test("detects truncated trailing files even when the game skips them", async () => {
+  const stream = new ReadableStream({
+    start(controller) {
+      controller.enqueue(Uint8Array.of(1, 2));
+      controller.close();
+    },
+  });
+  const resources = streamedGameFiles([["RAL.EXE", 2], ["FILES/skip.log", 1]], stream);
+  await resources.files[0].arrayBuffer();
+  await assert.rejects(resources.finish(), /ended while reading FILES\/skip\.log/);
+});
+
+test("consumes skipped trailing records through EOF on a complete response", async () => {
+  const stream = new ReadableStream({
+    start(controller) {
+      controller.enqueue(Uint8Array.of(1, 2, 3, 4));
+      controller.close();
+    },
+  });
+  const resources = streamedGameFiles([["RAL.EXE", 2], ["FILES/skip.log", 2]], stream);
+  assert.deepEqual(new Uint8Array(await resources.files[0].arrayBuffer()), Uint8Array.of(1, 2));
+  await resources.finish();
 });

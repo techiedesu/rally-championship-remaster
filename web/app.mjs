@@ -1,10 +1,10 @@
 import { planGameFiles, streamedGameFiles } from "./assets.mjs";
+import { openLocalAssetStream } from "./asset-cache.mjs";
 
 const folderInput = document.querySelector("#game-folder");
 const launchButton = document.querySelector("#launch");
 const reloadButton = document.querySelector("#reload");
 const canvas = document.querySelector("#canvas");
-const renderResolution = `${canvas.width}x${canvas.height}`;
 const selection = document.querySelector("#selection");
 const status = document.querySelector("#status");
 const progress = document.querySelector("#progress");
@@ -67,10 +67,12 @@ async function stageFiles(FS, selected) {
   FS.mkdir("/rally-user");
   directories.add("/rally-data");
   directories.add("/rally-user");
-  progress.max = selected.totalBytes;
-  progress.value = 0;
-  percent.textContent = "0%";
-  report("Loading game resources");
+  if (!local) {
+    progress.max = selected.totalBytes;
+    progress.value = 0;
+    percent.textContent = "0%";
+    report("Loading game resources");
+  }
 
   let stagedBytes = 0;
   let lastReportedBytes = 0;
@@ -81,19 +83,45 @@ async function stageFiles(FS, selected) {
     const count = index + 1;
     if (count === 1 || count === selected.files.length || count % 32 === 0 || stagedBytes - lastReportedBytes >= 8 * 1024 * 1024) {
       lastReportedBytes = stagedBytes;
-      progress.value = stagedBytes;
-      percent.textContent = `${Math.floor(stagedBytes * 100 / selected.totalBytes)}%`;
+      if (!local) {
+        progress.value = stagedBytes;
+        percent.textContent = `${Math.floor(stagedBytes * 100 / selected.totalBytes)}%`;
+      }
       await new Promise((resolve) => setTimeout(resolve, 0));
     }
   }
 }
 
 async function localPlan() {
-  const [manifest, data] = await Promise.all([fetch("./local-assets.json"), fetch("./local-assets.bin")]);
-  if (!manifest.ok || !data.ok || !data.body) {
+  const manifest = await fetch("./local-assets.json", { cache: "no-store" });
+  if (!manifest.ok) {
     throw new Error("Cannot read local game resources.");
   }
-  return planGameFiles(streamedGameFiles(await manifest.json(), data.body));
+  const entries = await manifest.json();
+  let lastDisplayed = 0;
+  const source = await openLocalAssetStream(entries, {
+    onMiss: (totalBytes) => {
+      document.body.dataset.installer = "active";
+      progress.max = totalBytes;
+      progress.value = 0;
+      percent.textContent = "0%";
+      report("Installing original game data");
+    },
+    onProgress: (received, totalBytes) => {
+      if (received - lastDisplayed >= 4 * 1024 * 1024 || received === totalBytes) {
+        lastDisplayed = received;
+        progress.value = received;
+        percent.textContent = `${Math.floor(received * 100 / totalBytes)}%`;
+      }
+    },
+  });
+  const resources = streamedGameFiles(entries, source.stream);
+  try {
+    return { ...planGameFiles(resources.files), finish: resources.finish, cancel: resources.cancel };
+  } catch (error) {
+    await resources.cancel().catch(() => {});
+    throw error;
+  }
 }
 
 async function launch() {
@@ -103,9 +131,12 @@ async function launch() {
   showPhase("loading");
   folderInput.disabled = true;
   launchButton.disabled = true;
-  progress.removeAttribute("value");
+  if (!local) {
+    progress.removeAttribute("value");
+  }
   report("Starting game engine");
 
+  let selected;
   try {
     const { default: createRallyModule } = await import("./game/rally.js");
     const module = await createRallyModule({
@@ -125,20 +156,27 @@ async function launch() {
     if (state === "failed") {
       return;
     }
-    await stageFiles(module.FS, local ? await localPlan() : plan);
+    selected = local ? await localPlan() : plan;
+    await stageFiles(module.FS, selected);
+    if (local) {
+      await selected.finish();
+    }
     showPhase("playing");
+    delete document.body.dataset.installer;
     canvas.focus();
-    module.callMain(["--assets", "/rally-data", "--user-dir", "/rally-user", "--window", renderResolution, "--windowed"]);
+    const args = ["--assets", "/rally-data", "--user-dir", "/rally-user", "--window", `${Math.max(1, canvas.clientWidth)}x${Math.max(1, canvas.clientHeight)}`, "--windowed"];
+    if (local) {
+      args.push("--no-intro");
+    }
+    module.callMain(args);
   } catch (error) {
+    if (selected?.cancel) {
+      await selected.cancel().catch(() => {});
+    }
     fail(error);
   }
 }
 
-if (local) {
-  showPhase("ready");
-  launchButton.disabled = false;
-  report("Local game files are ready.");
-}
 
 folderInput.addEventListener("change", () => {
   plan = undefined;
@@ -178,4 +216,7 @@ window.addEventListener("keydown", (event) => {
 if (window.location.protocol === "file:") {
   report("This page must be served from localhost. Run python web/serve.py and open the URL it prints.");
   folderInput.disabled = true;
+} else if (local) {
+  showPhase("ready");
+  void launch();
 }

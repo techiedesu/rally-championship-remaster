@@ -28,7 +28,7 @@ button:focus-visible, input:focus-visible, canvas:focus-visible, a:focus-visible
 #status { font-weight: 600; }
 progress { width: 100%; height: 1rem; accent-color: #ffcf65; }
 .screen { background: #080b10; border: 1px solid #354354; border-radius: .6rem; overflow: hidden; margin-bottom: 1rem; display: grid; place-items: center; }
-canvas { display: block; width: min(100%, 1280px); aspect-ratio: 16 / 9; background: #080b10; }
+canvas { display: block; width: 100%; height: 100%; background: #080b10; }
 .diagnostics { padding: .75rem 1.25rem; }
 summary { cursor: pointer; font-weight: 700; }
 pre { max-height: 15rem; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; color: #d1dce7; }
@@ -38,7 +38,7 @@ a { color: #9bd6ff; }
 @media (max-width: 600px) { main { width: min(100% - 1rem, 1024px); } .panel { padding: 1rem; } .buttons button { width: 100%; } }
 
 .folder-picker { display: grid; gap: .5rem; }
-[data-local-assets] .folder-picker, .load-meter, .screen { display: none; }
+.load-meter, .screen { display: none; }
 
 [data-phase="loading"] main, [data-phase="playing"] main {
   position: fixed;
@@ -70,4 +70,47 @@ progress::-moz-progress-bar { background: #ffcf65; border-radius: 1rem; }
 
 [data-phase="playing"] main > :not(.screen) { display: none; }
 [data-phase="playing"] .screen { display: block; height: 100%; margin: 0; border: 0; border-radius: 0; background: #000; }
-[data-phase="playing"] canvas { width: 100%; height: 100%; object-fit: contain; outline: 0; touch-action: none; }
+[data-phase="playing"] canvas { width: 100%; height: 100%; outline: 0; touch-action: none; }
+
+body[data-local-assets] { background: #000; overflow: hidden; }
+body[data-local-assets] main { position: fixed; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; background: #000; }
+body[data-local-assets] main > :not(.screen) { display: none; }
+body[data-local-assets] .screen { display: block; position: fixed; inset: 0; width: 100%; height: 100%; margin: 0; border: 0; border-radius: 0; background: #000; }
+body[data-local-assets] canvas { width: 100%; height: 100%; outline: 0; touch-action: none; }
+
+body[data-local-assets][data-installer="active"][data-phase="loading"] section.panel,
+body[data-local-assets][data-phase="failed"] section.panel {
+  display: block;
+  position: fixed;
+  z-index: 1;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: min(30rem, calc(100% - 2rem));
+  margin: 0;
+  padding: 1.4rem 1.5rem 1.2rem;
+  border: 2px solid #f2e9cf;
+  border-radius: 0;
+  background: #d3cbb6;
+  box-shadow: 0 0 0 2px #34444a, 0 18px 65px #000;
+  color: #202b30;
+  font-family: Verdana, Geneva, sans-serif;
+}
+body[data-local-assets] section.panel > :not(#status):not(.load-meter) { display: none; }
+body[data-local-assets] section.panel::before {
+  content: "RALLY CHAMPIONSHIP 1999";
+  display: block;
+  margin: -.1rem 0 1rem;
+  padding: 0 0 .7rem;
+  border-bottom: 2px solid #75867e;
+  font-size: .75rem;
+  font-weight: 700;
+  letter-spacing: .12em;
+}
+body[data-local-assets] #status { margin: 0 0 1rem; font-size: .9rem; font-weight: 700; }
+body[data-local-assets][data-installer="active"][data-phase="loading"] .load-meter { display: flex; align-items: center; gap: .7rem; }
+body[data-local-assets] progress { height: .75rem; border: 1px solid #34444a; border-radius: 0; background: #263638; }
+body[data-local-assets] progress::-webkit-progress-bar { border-radius: 0; background: #263638; }
+body[data-local-assets] progress::-webkit-progress-value { border-radius: 0; background: #b6a541; }
+body[data-local-assets] progress::-moz-progress-bar { border-radius: 0; background: #b6a541; }
+body[data-local-assets] #percent { color: #304044; font-size: .8rem; }

@@ -19,7 +19,8 @@ jobs:
           cache: npm
       - run: npm ci --ignore-scripts
       - run: npm run lint:web
-      - run: node --test web/assets.test.mjs
+      - run: node --test web/*.test.mjs
+      - run: python3 -m py_compile web/build.py web/serve.py web/pwa.py
       - name: Check shell scripts
         run: git ls-files -z '*.sh' | xargs -0 -r shellcheck --severity=warning
       - name: Build WebAssembly

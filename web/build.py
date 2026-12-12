@@ -12,7 +12,7 @@ WEB = Path(__file__).resolve().parent
 ROOT = WEB.parent
 BUILD = ROOT / "port" / "build-web"
 DIST = WEB / "dist"
-SITE_FILES = ("index.html", "styles.css", "app.mjs", "assets.mjs")
+SITE_FILES = ("index.html", "styles.css", "app.mjs", "assets.mjs", "asset-cache.mjs")
 LICENSES = {
     "LICENSE.md": ROOT / "LICENSE.md",
     "pl_mpeg.txt": ROOT / "port" / "third_party" / "pl_mpeg" / "LICENSE",
