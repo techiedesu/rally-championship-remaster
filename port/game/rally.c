@@ -5140,6 +5140,14 @@ static int dik_of_char(char c)
     if (c == ' ') return 0x39;
     if (c == '-') return 0x0C;
     if (c == '.') return 0x34;
+    if (c == '=') return 0x0D;
+    if (c == '[') return 0x1A;
+    if (c == ']') return 0x1B;
+    if (c == ';') return 0x27;
+    if (c == '\'') return 0x28;
+    if (c == '`') return 0x29;
+    if (c == ',') return 0x33;
+    if (c == '/') return 0x35;
     if (c == '<') return 0x0E;                       /* backspace */
     return 0;
 }
@@ -5152,7 +5160,7 @@ static int dik_of_char(char c)
  * BACKSPACE.  A / START are RETURN and B is ESC as everywhere in the menus.
  * The platform layer's addition (the original had a keyboard); the name is
  * still the original's code's. */
-static const char pick_set[] = "abcdefghijklmnopqrstuvwxyz0123456789 -.";
+static const char pick_set[] = "abcdefghijklmnopqrstuvwxyz[];'`,.0123456789 -=/";
 static int pick_at = -1;                /* the letter on trial, or -1        */
 
 static unsigned typing_pick(fe *F, unsigned keys)
@@ -5175,17 +5183,6 @@ static unsigned typing_pick(fe *F, unsigned keys)
         pick_at = -1;
     }
     return keys & ~(unsigned)(FE_UP | FE_DOWN | FE_LEFT | FE_RIGHT);
-}
-
-static int dik_of_sdl(int sc)
-{
-    if (sc >= 4 && sc <= 29) return dik_of_char((char)('a' + sc - 4));
-    if (sc >= 30 && sc <= 38) return 0x02 + (sc - 30);
-    switch (sc) {
-    case 39: return 0x0B;  case 42: return 0x0E;  case 44: return 0x39;
-    case 45: return 0x0C;  case 55: return 0x34;
-    }
-    return 0;
 }
 
 static int write_canvas(const gfx2d_surface *s, const char *path)
@@ -5416,6 +5413,7 @@ static int menus(options *op)
         static const unsigned bit[6] = { FE_UP, FE_DOWN, FE_LEFT, FE_RIGHT,
                                          FE_ENTER, FE_ESC };
         unsigned char down[6], tdown[64], fdown[0x80];
+        unsigned char typing_dik[sizeof tdown] = { 0 };
         int i, first = 1;
         /* the menus' rate line, once a second of real time, as the
          * race has: frames, the interpreter's share and its instructions */
@@ -5425,6 +5423,10 @@ static int menus(options *op)
         memset(down, 0, sizeof down);
         memset(tdown, 0, sizeof tdown);
         memset(fdown, 0, sizeof fdown);
+        for (i = 2; i <= 0x39; i++) {
+            unsigned scancode = car_key_sdl[i];
+            if (i != 0x1C && scancode >= 4 && scancode < sizeof typing_dik) typing_dik[scancode] = (unsigned char)i;
+        }
         fe_set_quit_confirm(F, !op->no_quit_confirm);   /* the port's guard */
         while (!app_quit) {
             unsigned keys = 0;
@@ -5446,9 +5448,9 @@ static int menus(options *op)
                         keys |= bit[i];
                 if (!tdown[44] && plat_input_key(44)) keys |= FE_ENTER;
             }
-            /* a slot's name being typed takes the letter keys */
+            /* Printable keys in the game's own layout, not just SDL A–Z. */
             for (i = 4; i < 64 && G.video; i++) {
-                int d = plat_input_key(i), dik = dik_of_sdl(i);
+                int d = plat_input_key(i), dik = typing_dik[i];
                 if (dik && d && !tdown[i] && !first && fe_typing(F))
                     fe_type(F, dik, plat_input_key(225) || plat_input_key(229));
                 tdown[i] = (unsigned char)d;
