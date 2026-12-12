@@ -7,10 +7,14 @@ import { streamedGameFiles } from "./assets.mjs";
 const entries = [["RAL.EXE", 2], ["FILES/texture.bin", 3]];
 const bytes = Uint8Array.of(1, 2, 3, 4, 5);
 const version = "a".repeat(64);
+const checkpoint = 1024 * 1024;
+const largeEntries = [["RAL.EXE", checkpoint], ["FILES/texture.bin", 13]];
+const largeBytes = Uint8Array.from({ length: checkpoint + 13 }, (_, index) => index % 251);
 
-function memoryStorage({ quotaAfter = Infinity } = {}) {
+function memoryStorage({ quotaAfter = Infinity, withoutMove = false } = {}) {
   const files = new Map();
   let written = 0;
+  const writeSizes = [];
   const directory = {
     async getFileHandle(name, { create = false } = {}) {
       if (!files.has(name)) {
@@ -21,11 +25,13 @@ function memoryStorage({ quotaAfter = Infinity } = {}) {
       }
       return {
         async getFile() { return new Blob([files.get(name)]); },
-        async createWritable() {
+        async createWritable(options) {
+          assert.equal(options?.keepExistingData, undefined);
           const chunks = [];
           return {
             async write(chunk) {
               written += chunk.byteLength;
+              writeSizes.push(chunk.byteLength);
               if (written > quotaAfter) {
                 throw Object.assign(new Error("Quota exceeded"), { name: "QuotaExceededError" });
               }
@@ -35,11 +41,11 @@ function memoryStorage({ quotaAfter = Infinity } = {}) {
             async abort() {},
           };
         },
-        async move(destination, target) {
+        ...(!withoutMove ? { async move(destination, target) {
           assert.equal(destination, directory);
           files.set(target, files.get(name));
           files.delete(name);
-        },
+        } } : {}),
       };
     },
     async removeEntry(name) {
@@ -53,7 +59,7 @@ function memoryStorage({ quotaAfter = Infinity } = {}) {
       }
     },
   };
-  return { files, storage: { async getDirectory() { return { async getDirectoryHandle() { return directory; } }; } } };
+  return { files, writeSizes, storage: { async getDirectory() { return { async getDirectoryHandle() { return directory; } }; } } };
 }
 
 function sequentialLocks() {
@@ -95,6 +101,37 @@ async function consume(source) {
   }
   await resources.finish();
   return actual;
+}
+async function consumeLarge(source) {
+  const resources = streamedGameFiles(largeEntries, source.stream);
+  const actual = [];
+  for (const file of resources.files) {
+    actual.push(new Uint8Array(await file.arrayBuffer()));
+  }
+  await resources.finish();
+  assert.deepEqual(actual[0], largeBytes.subarray(0, checkpoint));
+  assert.deepEqual(actual[1], largeBytes.subarray(checkpoint));
+}
+
+function rangeServer(data = largeBytes, { etag = '"first"', sha = version } = {}) {
+  const requests = [];
+  const fetchImpl = async (url, init) => {
+    if (init.method === "HEAD") {
+      return new Response(null, { headers: { "content-length": String(data.byteLength), etag, "accept-ranges": "bytes", "x-rally-bundle-version": sha } });
+    }
+    requests.push({ url, cache: init.cache, headers: init.headers });
+    const offset = init.headers.Range ? Number(init.headers.Range.slice(6, -1)) : 0;
+    return new Response(data.subarray(offset), {
+      status: offset ? 206 : 200,
+      headers: {
+        "content-length": String(data.byteLength - offset),
+        etag,
+        "accept-ranges": "bytes",
+        ...(offset ? { "content-range": `bytes ${offset}-${data.byteLength - 1}/${data.byteLength}` } : {}),
+      },
+    });
+  };
+  return { fetchImpl, requests };
 }
 
 test("caches streamed bytes atomically and reuses the same strong ETag without a second GET", async () => {
@@ -407,4 +444,221 @@ test("rejects HEAD/manifest disagreement before fetching the bundle", async () =
   assert.equal(origin.gets, 0);
   await assert.rejects(openLocalAssetStream([["RAL.EXE", -1]], { fetchImpl: origin.fetchImpl }), /invalid entry/);
   assert.equal(origin.gets, 0);
+});
+
+test("resumes a committed chunk after reload with Range and If-Match, then serves a complete scoped hit", async () => {
+  const { storage, files, writeSizes } = memoryStorage();
+  const requests = [];
+  let online = false;
+  const fetchImpl = async (url, init) => {
+    if (init.method === "HEAD") {
+      return new Response(null, { headers: { "content-length": String(largeBytes.byteLength), etag: '"first"', "accept-ranges": "bytes", "x-rally-bundle-version": version } });
+    }
+    requests.push({ url, cache: init.cache, headers: init.headers });
+    if (!online) {
+      if (init.headers.Range) {
+        throw new Error("offline");
+      }
+      return new Response(largeBytes.subarray(0, checkpoint + 5), { headers: { "content-length": String(largeBytes.byteLength), etag: '"first"', "accept-ranges": "bytes" } });
+    }
+    const offset = Number(init.headers.Range.slice(6, -1));
+    return new Response(largeBytes.subarray(offset), { status: 206, headers: {
+      "content-range": `bytes ${offset}-${largeBytes.byteLength - 1}/${largeBytes.byteLength}`,
+      "content-length": String(largeBytes.byteLength - offset), etag: '"first"',
+    } });
+  };
+  const options = { storage, cryptoImpl: webcrypto, fetchImpl, bundleUrl: "./local-assets.bin?pack=core", cacheScope: "core", expectedVersion: version };
+  const first = await openLocalAssetStream(largeEntries, { ...options, locks: sequentialLocks() });
+  const resources = streamedGameFiles(largeEntries, first.stream);
+  await resources.files[0].arrayBuffer();
+  await assert.rejects(resources.finish(), /offline/);
+  assert.equal([...files.keys()].filter((name) => name.startsWith("chunk-core~")).length, 1);
+  assert.equal([...files.keys()].some((name) => name.startsWith("complete-core~")), false);
+  assert.equal(files.has("incoming.bin"), false);
+  files.set("incoming.bin", Uint8Array.of(99));
+
+  online = true;
+  const progress = [];
+  const misses = [];
+  const resumed = await openLocalAssetStream(largeEntries, { ...options, locks: sequentialLocks(), onMiss: (total) => misses.push(total), onProgress: (received, total) => {
+    assert.equal(total, largeBytes.byteLength);
+    progress.push(received);
+  } });
+  assert.equal(resumed.cached, false);
+  await consumeLarge(resumed);
+  assert.deepEqual(misses, [largeBytes.byteLength]);
+  assert.ok(progress.length > 1 && progress[0] > 0 && progress.at(-1) === largeBytes.byteLength);
+  assert.ok(progress.every((value, index) => index === 0 || value >= progress[index - 1]));
+  assert.deepEqual(requests.map(({ headers }) => headers.Range), [undefined, `bytes=${checkpoint + 5}-`, `bytes=${checkpoint}-`]);
+  assert.equal(requests[2].headers["If-Match"], '"first"');
+  assert.equal(requests[2].cache, "no-store");
+  assert.equal(requests[2].url, `./local-assets.bin?pack=core&v=${version}`);
+  assert.ok(writeSizes.every((size) => size <= checkpoint));
+  assert.equal([...files.keys()].filter((name) => name.startsWith("chunk-core~")).length, 2);
+  assert.equal([...files.keys()].filter((name) => name.startsWith("complete-core~")).length, 1);
+  assert.equal(files.has("incoming.bin"), false);
+
+  const complete = await openLocalAssetStream(largeEntries, { ...options, locks: sequentialLocks(), onMiss: () => assert.fail("Completed hit must not report a miss") });
+  assert.equal(complete.cached, true);
+  await consumeLarge(complete);
+  assert.equal(requests.length, 3);
+});
+
+test("does not reuse stale ETag chunks and preserves other package scopes", async () => {
+  const { storage, files } = memoryStorage();
+  const options = { storage, cryptoImpl: webcrypto, locks: sequentialLocks(), bundleUrl: "./local-assets.bin?pack=core", cacheScope: "core" };
+  const first = rangeServer();
+  await consumeLarge(await openLocalAssetStream(largeEntries, { ...options, fetchImpl: first.fetchImpl, expectedVersion: version }));
+  const oldNames = [...files.keys()];
+  const otherScope = "chunk-level41~unrelated-0.bin";
+  files.set(otherScope, Uint8Array.of(99));
+  const changed = rangeServer(largeBytes.map((value) => value ^ 1), { etag: '"changed"', sha: "b".repeat(64) });
+  const changedSource = await openLocalAssetStream(largeEntries, { ...options, fetchImpl: changed.fetchImpl, expectedVersion: "b".repeat(64) });
+  assert.equal(changedSource.cached, false);
+  const changedFiles = streamedGameFiles(largeEntries, changedSource.stream);
+  assert.equal(new Uint8Array(await changedFiles.files[0].arrayBuffer())[0], 1);
+  await changedFiles.finish();
+  assert.deepEqual(changed.requests.map(({ headers }) => headers.Range), [undefined]);
+  assert.ok(oldNames.every((name) => !files.has(name)));
+  assert.equal(files.has(otherScope), true);
+});
+
+test("rejects missing and malformed chunks instead of reporting a false complete hit", async () => {
+  for (const [damage, expectedRange] of [
+    ["missing first", undefined],
+    ["zero first", undefined],
+    ["missing final", `bytes=${checkpoint}-`],
+    ["wrong final size", `bytes=${checkpoint}-`],
+  ]) {
+    const { storage, files } = memoryStorage();
+    const origin = rangeServer();
+    const options = { storage, cryptoImpl: webcrypto, locks: sequentialLocks(), fetchImpl: origin.fetchImpl, bundleUrl: "./local-assets.bin?pack=core", cacheScope: "core", expectedVersion: version };
+    await consumeLarge(await openLocalAssetStream(largeEntries, options));
+    const first = [...files.keys()].find((name) => name.startsWith("chunk-core~") && name.endsWith("-0.bin"));
+    const last = [...files.keys()].find((name) => name.startsWith("chunk-core~") && name.endsWith("-1.bin"));
+    if (damage === "missing first") files.delete(first);
+    if (damage === "zero first") files.set(first, new Uint8Array());
+    if (damage === "missing final") files.delete(last);
+    if (damage === "wrong final size") files.set(last, Uint8Array.of(1, 2));
+    const recovered = await openLocalAssetStream(largeEntries, options);
+    assert.equal(recovered.cached, false, damage);
+    await consumeLarge(recovered);
+    assert.equal(origin.requests[1].headers.Range, expectedRange, damage);
+    assert.equal(files.has("incoming.bin"), false);
+    assert.equal([...files.keys()].filter((name) => name.startsWith("complete-core~")).length, 1);
+  }
+});
+
+test("reuses a historical completed full bundle when the new server advertises ranges", async () => {
+  const { storage, files } = memoryStorage();
+  const options = { storage, cryptoImpl: webcrypto, locks: sequentialLocks() };
+  await consume(await openLocalAssetStream(entries, { ...options, fetchImpl: server().fetchImpl }));
+  const legacy = [...files.keys()].find((name) => name.startsWith("bundle-"));
+  const origin = rangeServer(bytes);
+  const source = await openLocalAssetStream(entries, { ...options, fetchImpl: origin.fetchImpl, expectedVersion: version });
+  assert.equal(source.cached, true);
+  assert.deepEqual(await consume(source), [...bytes]);
+  assert.deepEqual(origin.requests, []);
+  assert.equal(files.has(legacy), true);
+});
+
+test("expectedVersion requires matching successful HEAD before using storage or fetching bytes", async () => {
+  const { storage } = memoryStorage();
+  const origin = rangeServer(bytes);
+  const options = { storage, cryptoImpl: webcrypto, locks: sequentialLocks(), bundleUrl: "./local-assets.bin?pack=core", cacheScope: "core" };
+  await consume(await openLocalAssetStream(entries, { ...options, fetchImpl: origin.fetchImpl, expectedVersion: version }));
+  for (const head of [
+    new Response(null, { status: 404 }),
+    new Response(null, { headers: { "content-length": "5", etag: '"first"' } }),
+    new Response(null, { headers: { "content-length": "5", etag: '"first"', "x-rally-bundle-version": "b".repeat(64) } }),
+  ]) {
+    const fetchImpl = async (_url, init) => {
+      assert.equal(init.method, "HEAD");
+      return head;
+    };
+    await assert.rejects(openLocalAssetStream(entries, { ...options, fetchImpl, expectedVersion: version }), /version does not match/);
+  }
+  await assert.rejects(openLocalAssetStream(entries, { ...options, fetchImpl: origin.fetchImpl, expectedVersion: version.toUpperCase() }), /expected local resource version is invalid/);
+  assert.equal(origin.requests.length, 1);
+});
+
+test("refuses a mismatched restored range before exposing the verified prefix", async () => {
+  const { storage, files } = memoryStorage();
+  const origin = rangeServer();
+  const options = { storage, cryptoImpl: webcrypto, locks: sequentialLocks(), bundleUrl: "./local-assets.bin?pack=core", cacheScope: "core", expectedVersion: version };
+  await consumeLarge(await openLocalAssetStream(largeEntries, { ...options, fetchImpl: origin.fetchImpl }));
+  const finalChunk = [...files.keys()].find((name) => name.startsWith("chunk-core~") && name.endsWith("-1.bin"));
+  files.delete(finalChunk);
+  let progress = false;
+  const badFetch = async (url, init) => {
+    if (init.method === "HEAD") {
+      return origin.fetchImpl(url, init);
+    }
+    assert.equal(init.headers.Range, `bytes=${checkpoint}-`);
+    return new Response(largeBytes.subarray(checkpoint), { status: 206, headers: {
+      "content-range": `bytes 0-${largeBytes.byteLength - 1}/${largeBytes.byteLength}`,
+      "content-length": "13", etag: '"first"',
+    } });
+  };
+  await assert.rejects(openLocalAssetStream(largeEntries, { ...options, fetchImpl: badFetch, onProgress: () => { progress = true; } }), /range response does not match/);
+  assert.equal(progress, false);
+  assert.equal(files.has("incoming.bin"), false);
+  const recovered = await openLocalAssetStream(largeEntries, { ...options, fetchImpl: origin.fetchImpl });
+  assert.equal(recovered.cached, false);
+  await consumeLarge(recovered);
+  assert.equal(origin.requests[1].headers.Range, `bytes=${checkpoint}-`);
+});
+
+test("a scoped server without strong range support uses repeatable full GETs without a shared full-cache key", async () => {
+  const { storage, files } = memoryStorage();
+  const origin = server();
+  const urls = [];
+  const fetchImpl = async (url, init) => {
+    if (init.method !== "HEAD") {
+      urls.push(url);
+    }
+    return origin.fetchImpl(url, init);
+  };
+  const options = { storage, cryptoImpl: webcrypto, locks: sequentialLocks(), fetchImpl, bundleUrl: "./local-assets.bin?pack=core", cacheScope: "core" };
+  await consume(await openLocalAssetStream(entries, options));
+  await consume(await openLocalAssetStream(entries, options));
+  assert.equal(origin.gets, 2);
+  assert.deepEqual(urls, ["./local-assets.bin?pack=core", "./local-assets.bin?pack=core"]);
+  assert.deepEqual([...files.keys()], []);
+});
+
+test("commits complete chunks without FileSystemFileHandle.move support", async () => {
+  const { storage, files } = memoryStorage({ withoutMove: true });
+  const origin = rangeServer();
+  const options = { storage, cryptoImpl: webcrypto, locks: sequentialLocks(), fetchImpl: origin.fetchImpl, bundleUrl: "./local-assets.bin?pack=core", cacheScope: "core", expectedVersion: version };
+  await consumeLarge(await openLocalAssetStream(largeEntries, options));
+  assert.equal(files.has("incoming.bin"), false);
+  assert.equal([...files.keys()].filter((name) => name.startsWith("chunk-core~")).length, 2);
+  const source = await openLocalAssetStream(largeEntries, options);
+  assert.equal(source.cached, true);
+  await consumeLarge(source);
+  assert.equal(origin.requests.length, 1);
+});
+
+test("a new advertised SHA invalidates equal-size chunks even when the strong ETag is unchanged", async () => {
+  const { storage, files } = memoryStorage({ withoutMove: true });
+  const options = { storage, cryptoImpl: webcrypto, locks: sequentialLocks(), bundleUrl: "./local-assets.bin?pack=core", cacheScope: "core" };
+  const original = rangeServer();
+  await consumeLarge(await openLocalAssetStream(largeEntries, { ...options, fetchImpl: original.fetchImpl, expectedVersion: version }));
+  const oldNames = [...files.keys()];
+  const changedBytes = largeBytes.map((value) => value ^ 1);
+  const updatedVersion = "b".repeat(64);
+  const changed = rangeServer(changedBytes, { sha: updatedVersion });
+  const source = await openLocalAssetStream(largeEntries, { ...options, fetchImpl: changed.fetchImpl, expectedVersion: updatedVersion });
+  assert.equal(source.cached, false);
+  const resources = streamedGameFiles(largeEntries, source.stream);
+  assert.deepEqual(new Uint8Array(await resources.files[0].arrayBuffer()), changedBytes.subarray(0, checkpoint));
+  assert.deepEqual(new Uint8Array(await resources.files[1].arrayBuffer()), changedBytes.subarray(checkpoint));
+  await resources.finish();
+  assert.deepEqual(changed.requests.map(({ headers }) => headers.Range), [undefined]);
+  assert.ok(oldNames.every((name) => !files.has(name)));
+});
+
+test("rejects off-origin bundle URLs before sending a request", async () => {
+  await assert.rejects(openLocalAssetStream(entries, { bundleUrl: "https://example.invalid/local-assets.bin", fetchImpl: () => assert.fail("No network request is permitted") }), /must be on this origin/);
 });
