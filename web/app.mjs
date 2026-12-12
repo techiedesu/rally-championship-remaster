@@ -8,6 +8,7 @@ const enterButton = document.querySelector("#game-enter");
 const canvas = document.querySelector("#canvas");
 const fullscreenButton = document.querySelector("#fullscreen");
 const screen = canvas.parentElement;
+const mobileScreen = matchMedia("(pointer: coarse)");
 fullscreenButton.hidden = !document.fullscreenEnabled;
 const selection = document.querySelector("#selection");
 const status = document.querySelector("#status");
@@ -54,6 +55,9 @@ function startGame() {
   const args = ["--assets", "/rally-data", "--user-dir", "/rally-user", "--window", `${Math.max(1, canvas.clientWidth)}x${Math.max(1, canvas.clientHeight)}`, "--windowed"];
   try {
     module.callMain(args);
+    if (mobileScreen.matches && document.fullscreenEnabled && !document.fullscreenElement) {
+      toggleFullscreen();
+    }
   } catch (error) {
     fail(error);
   }
@@ -288,8 +292,18 @@ reloadButton.addEventListener("click", () => {
 canvas.addEventListener("pointerdown", () => canvas.focus());
 enterButton.addEventListener("click", startGame);
 function toggleFullscreen() {
-  const transition = document.fullscreenElement ? document.exitFullscreen() : screen.requestFullscreen();
-  transition.catch((error) => console.warn("Could not switch fullscreen mode", error));
+  if (document.fullscreenElement) {
+    document.exitFullscreen().catch((error) => console.warn("Could not exit fullscreen", error));
+    return;
+  }
+  screen.requestFullscreen().then(() => {
+    const orientation = window.screen.orientation;
+    if (mobileScreen.matches && orientation?.lock) {
+      return orientation.lock("landscape").catch(() => {
+        // Browsers without orientation lock show the rotate hint in portrait.
+      });
+    }
+  }).catch((error) => console.warn("Could not enter fullscreen", error));
 }
 
 fullscreenButton.addEventListener("click", toggleFullscreen);

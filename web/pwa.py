@@ -54,7 +54,7 @@ def package(site, exe, installer_disc=None):
     manifest = {
         "id": "./", "name": "Rally Championship Remaster (1999)", "short_name": "Rally 1999",
         "description": "Independent browser reimplementation of Mobil 1 Rally Championship (1999).",
-        "lang": "en", "start_url": "./", "scope": "./", "display": "standalone", "orientation": "any",
+        "lang": "en", "start_url": "./", "scope": "./", "display": "standalone", "orientation": "landscape",
         "background_color": THEME, "theme_color": THEME, "categories": ["games", "entertainment"],
         "icons": [{"src": f"./{file}", "sizes": size, "type": "image/png", "purpose": purpose}
                   for file, size, purpose in (("icon-192.png", "192x192", "any"), ("icon-512.png", "512x512", "any"),
