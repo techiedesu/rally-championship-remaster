@@ -4,6 +4,7 @@ import { openLocalAssetStream } from "./asset-cache.mjs";
 const folderInput = document.querySelector("#game-folder");
 const launchButton = document.querySelector("#launch");
 const reloadButton = document.querySelector("#reload");
+const enterButton = document.querySelector("#game-enter");
 const canvas = document.querySelector("#canvas");
 const selection = document.querySelector("#selection");
 const status = document.querySelector("#status");
@@ -12,6 +13,8 @@ const output = document.querySelector("#output");
 const percent = document.querySelector("#percent");
 
 let plan;
+let prepared;
+let enterHeld = false;
 let state = "waiting";
 const local = document.body.hasAttribute("data-local-assets");
 const lines = [];
@@ -33,6 +36,23 @@ function log(...parts) {
   if (state !== "playing") {
     output.textContent = lines.join("\n");
     output.scrollTop = output.scrollHeight;
+  }
+}
+
+function startGame() {
+  if (state !== "armed") {
+    return;
+  }
+  const module = prepared;
+  prepared = undefined;
+  enterButton.hidden = true;
+  showPhase("playing");
+  canvas.focus();
+  const args = ["--assets", "/rally-data", "--user-dir", "/rally-user", "--window", `${Math.max(1, canvas.clientWidth)}x${Math.max(1, canvas.clientHeight)}`, "--windowed"];
+  try {
+    module.callMain(args);
+  } catch (error) {
+    fail(error);
   }
 }
 
@@ -92,12 +112,15 @@ async function stageFiles(FS, selected) {
   }
 }
 
-async function localPlan() {
+async function localManifest() {
   const manifest = await fetch("./local-assets.json", { cache: "no-store" });
   if (!manifest.ok) {
     throw new Error("Cannot read local game resources.");
   }
-  const entries = await manifest.json();
+  return manifest.json();
+}
+
+async function localPlan(entries) {
   let lastDisplayed = 0;
   const source = await openLocalAssetStream(entries, {
     onMiss: (totalBytes) => {
@@ -112,6 +135,7 @@ async function localPlan() {
         lastDisplayed = received;
         progress.value = received;
         percent.textContent = `${Math.floor(received * 100 / totalBytes)}%`;
+        percent.style.setProperty("--load", percent.textContent);
       }
     },
   });
@@ -134,11 +158,14 @@ async function launch() {
   if (!local) {
     progress.removeAttribute("value");
   }
-  report("Starting game engine");
+  report(local ? "Подготовка игры…" : "Starting game engine");
 
   let selected;
   try {
-    const { default: createRallyModule } = await import("./game/rally.js");
+    const [{ default: createRallyModule }, entries] = await Promise.all([
+      import("./game/rally.js"),
+      local ? localManifest() : null,
+    ]);
     const module = await createRallyModule({
       canvas,
       noInitialRun: true,
@@ -156,16 +183,18 @@ async function launch() {
     if (state === "failed") {
       return;
     }
-    selected = local ? await localPlan() : plan;
+    selected = local ? await localPlan(entries) : plan;
     await stageFiles(module.FS, selected);
     if (local) {
       await selected.finish();
     }
-    showPhase("playing");
+    prepared = module;
+    showPhase("armed");
     delete document.body.dataset.installer;
-    canvas.focus();
-    const args = ["--assets", "/rally-data", "--user-dir", "/rally-user", "--window", `${Math.max(1, canvas.clientWidth)}x${Math.max(1, canvas.clientHeight)}`, "--windowed"];
-    module.callMain(args);
+    report("Установка завершена.");
+    enterButton.hidden = false;
+    enterButton.focus();
+    window.dispatchEvent(new Event("rally-shell-prepared"));
   } catch (error) {
     if (selected?.cancel) {
       await selected.cancel().catch(() => {});
@@ -204,9 +233,25 @@ reloadButton.addEventListener("click", () => {
   window.location.reload();
 });
 canvas.addEventListener("pointerdown", () => canvas.focus());
+enterButton.addEventListener("click", startGame);
 window.addEventListener("keydown", (event) => {
+  if (event.key === "Enter" && (state === "armed" || enterHeld)) {
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    if (!enterHeld && !event.repeat) {
+      enterHeld = true;
+      startGame();
+    }
+    return;
+  }
   if (state === "playing" && document.activeElement === canvas && ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", " "].includes(event.key)) {
     event.preventDefault();
+  }
+}, { capture: true });
+window.addEventListener("keyup", (event) => {
+  if (enterHeld && event.key === "Enter") {
+    enterHeld = false;
+    event.stopImmediatePropagation();
   }
 }, { capture: true });
 

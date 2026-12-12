@@ -10,6 +10,8 @@ import tempfile
 
 from PIL import Image, ImageOps
 
+from installer_art import package_installer
+
 
 WEB = Path(__file__).resolve().parent
 THEME = "#10141b"
@@ -22,9 +24,18 @@ def write_icon(source, path, size, inset=1):
     icon.save(path, format="PNG")
 
 
-def package(site, exe):
+def package(site, exe, installer_disc=None):
     index = site / "index.html"
     head = index.read_text(encoding="utf-8")
+    preload = ""
+    if installer_disc is not None:
+        package_installer(site, installer_disc)
+        head = head.replace("<body data-local-assets", '<body data-local-assets data-installer-art data-phase="loading"', 1)
+        head = head.replace("Choose your extracted game folder to continue.</p>", "Подготовка игры…</p>", 1)
+        preload = (
+            '  <link rel="preload" as="image" href="./installer-backdrop.webp" fetchpriority="high">\n'
+            '  <link rel="preload" as="image" href="./installer-bar.png">\n'
+        )
     if head.count("</head>") != 1 or "manifest.webmanifest" in head:
         raise ValueError("Expected an unmodified site head")
 
@@ -58,7 +69,7 @@ def package(site, exe):
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" type="image/png" sizes="32x32" href="./favicon.png">
   <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png">
-  <script type="module" src="./pwa-register.mjs"></script>
+{preload}  <script type="module" src="./pwa-register.mjs"></script>
 </head>'''), encoding="utf-8")
     shutil.copyfile(WEB / "pwa-register.mjs", site / "pwa-register.mjs")
     template = (WEB / "pwa-worker.mjs").read_text(encoding="utf-8")
@@ -77,5 +88,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Add install metadata from a local retail icon to an isolated static site directory.")
     parser.add_argument("site", type=Path)
     parser.add_argument("exe", type=Path)
+    parser.add_argument("--installer-disc", type=Path, help="disc or extracted root for the original installation graphics")
     args = parser.parse_args()
-    package(args.site, args.exe)
+    package(args.site, args.exe, args.installer_disc)

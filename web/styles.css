@@ -78,7 +78,7 @@ body[data-local-assets] main > :not(.screen) { display: none; }
 body[data-local-assets] .screen { display: block; position: fixed; inset: 0; width: 100%; height: 100%; margin: 0; border: 0; border-radius: 0; background: #000; }
 body[data-local-assets] canvas { width: 100%; height: 100%; outline: 0; touch-action: none; }
 
-body[data-local-assets][data-installer="active"][data-phase="loading"] section.panel,
+body[data-local-assets]:not([data-installer-art])[data-installer="active"][data-phase="loading"] section.panel,
 body[data-local-assets][data-phase="failed"] section.panel {
   display: block;
   position: fixed;
@@ -114,3 +114,138 @@ body[data-local-assets] progress::-webkit-progress-bar { border-radius: 0; backg
 body[data-local-assets] progress::-webkit-progress-value { border-radius: 0; background: #b6a541; }
 body[data-local-assets] progress::-moz-progress-bar { border-radius: 0; background: #b6a541; }
 body[data-local-assets] #percent { color: #304044; font-size: .8rem; }
+
+.start-touch { display: none; }
+@media (pointer: coarse) {
+  .start-key { display: none; }
+  .start-touch { display: inline; }
+}
+
+[data-phase="armed"] section.panel { text-align: center; }
+[data-phase="armed"] .controls { display: none; }
+body[data-local-assets][data-phase="armed"] section.panel {
+  display: block;
+  position: fixed;
+  z-index: 1;
+  inset: 50% auto auto 50%;
+  transform: translate(-50%, -50%);
+  width: min(30rem, calc(100% - 2rem));
+}
+body[data-local-assets][data-phase="armed"] section.panel > #game-enter { display: inline-block; }
+
+body[data-installer-art][data-phase="loading"] section.panel,
+body[data-installer-art][data-phase="armed"] section.panel {
+  display: block;
+  position: fixed;
+  z-index: 1;
+  inset: 50% auto auto 50%;
+  transform: translate(-50%, -50%);
+  width: min(100vw, 133.333dvh);
+  aspect-ratio: 4 / 3;
+  container-type: inline-size;
+  border: 0;
+  border-radius: 0;
+  padding: 0;
+  margin: 0;
+  box-shadow: none;
+  background: #282f89 url("./installer-backdrop.webp") center / 100% 100% no-repeat;
+}
+body[data-installer-art] section.panel::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: center / 100% 100% no-repeat;
+  pointer-events: none;
+}
+body[data-installer-art][data-phase="loading"][data-installer="active"] section.panel::before { background-image: url("./installer-copy.png"); }
+body[data-installer-art][data-phase="armed"] section.panel::before { background-image: url("./installer-ready.png"); }
+body[data-installer-art]:is([data-phase="armed"], [data-phase="loading"]) #status {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+  overflow: hidden;
+}
+body[data-installer-art][data-phase="loading"]:not([data-installer="active"]) #status {
+  top: 31%;
+  left: 53%;
+  transform: translateX(-50%);
+  width: max-content;
+  height: auto;
+  clip-path: none;
+  color: #fff;
+  font-size: clamp(.85rem, 3cqw, 1.5rem);
+}
+body[data-installer-art] .load-meter {
+  position: absolute;
+  top: 49.8%;
+  left: 28%;
+  width: 50%;
+  height: 5.2%;
+}
+
+body[data-installer-art][data-phase="loading"] .load-meter { display: flex; }
+body[data-installer-art][data-phase="loading"]:not([data-installer="active"]) .load-meter { overflow: hidden; }
+body[data-installer-art][data-phase="loading"]:not([data-installer="active"]) .load-meter::after {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 30%;
+  background: url("./installer-bar.png") center / 100% 100%;
+  animation: installer-scan 1.8s ease-in-out infinite alternate;
+}
+@keyframes installer-scan { to { transform: translateX(234%); } }
+@media (prefers-reduced-motion: reduce) {
+  body[data-installer-art] .load-meter::after { animation: none !important; }
+}
+body[data-installer-art] progress {
+  width: 100%;
+  height: 100%;
+  border: 0;
+  background: #060609;
+}
+body[data-installer-art] progress::-webkit-progress-bar { background: #060609; }
+body[data-installer-art] progress::-webkit-progress-value {
+  background: url("./installer-bar.png") left center / 50cqw 100% no-repeat;
+}
+body[data-installer-art] progress::-moz-progress-bar {
+  background: url("./installer-bar.png") left center / 50cqw 100% no-repeat;
+}
+body[data-installer-art] #percent {
+  position: absolute;
+  inset: 50% auto auto 50%;
+  transform: translate(-50%, -50%);
+  width: 11cqw;
+  aspect-ratio: 88 / 24;
+  min-width: 0;
+  color: transparent;
+  background: url("./installer-percent.png") center var(--load, 0%) / 100% 10100% no-repeat;
+  pointer-events: none;
+}
+body[data-installer-art]:not([data-installer="active"]) #percent { display: none; }
+body[data-installer-art][data-phase="armed"] #game-enter {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  outline: 0;
+}
+body[data-installer-art] #game-enter span {
+  position: absolute;
+  top: 48%;
+  left: 53%;
+  transform: translateX(-50%);
+  width: 40cqw;
+  height: 5cqw;
+  color: transparent;
+  background: url("./installer-enter.png") center / contain no-repeat;
+}
+body[data-installer-art] #game-enter .start-touch { background-image: url("./installer-tap.png"); }
+body[data-installer-art] #game-enter:hover span { filter: brightness(1.13); }
+body[data-installer-art] #game-enter:focus-visible span { outline: 1px solid #fff4ad; }
