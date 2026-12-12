@@ -16,7 +16,7 @@ void sheet_builder_free(sheet_builder *b)
     memset(b, 0, sizeof *b);
 }
 
-static int emit(sheet_builder *b, const void *p, size_t n)
+static int reserve(sheet_builder *b, size_t n)
 {
     if (b->len + n > b->cap) {
         size_t nc = b->cap ? b->cap : 4096;
@@ -27,6 +27,12 @@ static int emit(sheet_builder *b, const void *p, size_t n)
         b->data = q;
         b->cap = nc;
     }
+    return 0;
+}
+
+static int emit(sheet_builder *b, const void *p, size_t n)
+{
+    if (reserve(b, n)) return -1;
     memcpy(b->data + b->len, p, n);
     b->len += n;
     return 0;
@@ -225,6 +231,54 @@ int sheet_cut(sheet_builder *b, const uint32_t *px, int w, int h,
     }
     free(s.px);
     return count;
+}
+
+int sheet_add_diaeresis(sheet_builder *b, unsigned target, unsigned base, const uint32_t *palette)
+{
+    const size_t src = b->off[base], dst = b->off[target];
+    const unsigned top = b->data[src + 1], width = b->data[src + 2], height = b->data[src + 3];
+    const size_t pixels = b->off[base + 1] - src - 4;
+    unsigned dot, left, raised, i;
+    unsigned ink = 0, brightest = 0;
+    const uint8_t *row = b->data + src + 4;
+    uint8_t *out;
+    if (b->data[dst + 2] || width < 6 || top < 2) return 0;
+    for (i = 0; i < height; i++) {
+        while (*row) {
+            unsigned count = *row++;
+            row++;
+            while (count--) {
+                uint32_t color = palette[*row];
+                unsigned brightness = ((color >> 16) & 255) + ((color >> 8) & 255) + (color & 255);
+                if (brightness > brightest) { brightest = brightness; ink = *row; }
+                row++;
+            }
+        }
+        row++;
+    }
+    dot = width / 6;
+    if (dot < 2) dot = 2;
+    if (dot >= top) dot = top - 1;
+    left = (width - 3 * dot) / 2;
+    raised = dot + 1;
+    if (reserve(b, 5 + dot * (5 + 2 * dot) + pixels)) return -1;
+    b->off[target] = b->len;
+    out = b->data + b->len;
+    *out++ = b->data[src];
+    *out++ = (uint8_t)(top - raised);
+    *out++ = (uint8_t)width;
+    *out++ = (uint8_t)(height + raised);
+    for (i = 0; i < dot; i++) {
+        *out++ = (uint8_t)dot; *out++ = (uint8_t)left;
+        memset(out, ink, dot); out += dot;
+        *out++ = (uint8_t)dot; *out++ = (uint8_t)dot;
+        memset(out, ink, dot); out += dot;
+        *out++ = 0;
+    }
+    *out++ = 0;
+    memcpy(out, b->data + src + 4, pixels);
+    b->len = (size_t)(out - b->data) + pixels;
+    return 0;
 }
 
 uint8_t *sheet_bundle(const sheet_builder *b, size_t *len)

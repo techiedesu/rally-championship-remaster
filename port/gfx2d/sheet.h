@@ -66,6 +66,9 @@ void sheet_builder_free(sheet_builder *b);
 int sheet_cut(sheet_builder *b, const uint32_t *px, int w, int h,
               const uint32_t *pal);
 
+/* Add two dots above a compact glyph in an empty slot; base has a following entry. */
+int sheet_add_diaeresis(sheet_builder *b, unsigned target, unsigned base, const uint32_t *palette);
+
 /* The finished bundle: a dword offset table, then the entries.  Malloc'd;
  * the caller frees.  NULL on out of memory. */
 uint8_t *sheet_bundle(const sheet_builder *b, size_t *len);

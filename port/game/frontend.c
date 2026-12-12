@@ -701,6 +701,8 @@ static int load_fonts(fe *f, char *err, size_t n)
 {
     uint32_t a = FONT_BUILD;
     int nsheet = 0, k;
+    char english[1100];
+    const int russian = vfs_resolve(&f->fs, "files/locale/english.txt", english, sizeof english) != 0;
     for (k = 0; k < 5; k++) {
         const unsigned char *p;
         uint32_t path, var;
@@ -744,6 +746,12 @@ static int load_fonts(fe *f, char *err, size_t n)
                 got = sheet_cut(&b, px, (int)w, (int)h, pal);
                 if (got != 0xFF - 0x20 + 1) {
                     snprintf(err, n, "%s cuts to %d glyphs, not 224", rdstr(f, path), got);
+                    sheet_builder_free(&b); free(idx); free(px);
+                    return -1;
+                }
+                if (russian && (sheet_add_diaeresis(&b, 0xA8 - 0x20, 0xC5 - 0x20, f->lut) ||
+                                sheet_add_diaeresis(&b, 0xB8 - 0x20, 0xE5 - 0x20, f->lut))) {
+                    snprintf(err, n, "could not add Cyrillic font glyphs");
                     sheet_builder_free(&b); free(idx); free(px);
                     return -1;
                 }
@@ -5498,6 +5506,7 @@ static void load_kim(fe *f)
     const char *e;
     uint8_t *buf = NULL;
     size_t len = 0, i;
+    int russian;
     vm_wr32(f->vm, 0x004EB7A8u, 0x004F2F9Cu);           /* 0x004030D9..0x004030EA */
     vm_wr8(f->vm, 0x004EB7A5u, 1);
     vm_wr8(f->vm, 0x004EB7A6u, 1);
@@ -5521,11 +5530,19 @@ static void load_kim(fe *f)
         free(buf);
         return;
     }
+    russian = memcmp(buf + 0x10, "Russian", sizeof "Russian") == 0;
     for (i = 0; i < len && i < 0x400; i++) vm_wr8(f->vm, 0x004EB79Cu + (uint32_t)i, buf[i]);
     free(buf);
     for (i = 0; i < 10; i++) {
         uint32_t a = 0x004EB7CCu + 4u * (uint32_t)i, x = vm_rd32(f->vm, a);
         if (x) vm_wr32(f->vm, a, x + 0x004EB7CCu);
+    }
+    if (russian) {
+        uint32_t lower = vm_rd32(f->vm, 0x004EB7E4u), upper = vm_rd32(f->vm, 0x004EB7E8u);
+        if (lower && upper && vm_rd8(f->vm, lower + 0x29u) == '`' && vm_rd8(f->vm, upper + 0x29u) == '~') {
+            vm_wr8(f->vm, lower + 0x29u, 0xB8);
+            vm_wr8(f->vm, upper + 0x29u, 0xA8);
+        }
     }
     vm_wr32(f->vm, 0x004EB7A8u, 0x004EB7CCu + 0x14u * vm_rd8(f->vm, 0x004EB7A7u));
 }
